@@ -51,6 +51,8 @@ python -m kwin v2rooms     # 방 목록
 python -m kwin v2chat 3    # 3번 방(또는 chatId) 대화
 ```
 
+에이전트(Claude Code 등)에게 맡길 때 쓸 프롬프트는 [`examples/agent-prompts.md`](examples/agent-prompts.md)에 있습니다(방 리스트업 → 방별 기간 수집).
+
 가짜 데이터로 화면 흐름만 먼저 보려면 [`examples/room-picker/demo.html`](examples/room-picker/)을 여세요.
 
 ## 명령 한눈에
