@@ -26,7 +26,7 @@ h1{font-size:20px;margin:0;letter-spacing:-0.01em}
 .steps li.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .view{display:none}.view.on{display:block}
 .toolbar{display:grid;grid-template-columns:minmax(200px,1fr) auto auto auto;gap:12px;align-items:end;margin-bottom:12px}
-.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:max-content}
 input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px}
 input[type=search]:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
@@ -131,7 +131,7 @@ code{font-size:12.5px;background:var(--accent-soft);padding:1px 5px;border-radiu
       <label class="field">방 이름 검색
         <input id="q" type="search" placeholder="방 이름 일부">
       </label>
-      <div class="field">목록 기간 (마지막 대화 기준)
+      <div class="field" title="방 목록을 마지막 대화 시각으로 거릅니다">목록 기간
         <div class="seg" id="period">
           <button data-v="7" aria-pressed="true">7일</button>
           <button data-v="30" aria-pressed="false">30일</button>
@@ -144,6 +144,7 @@ code{font-size:12.5px;background:var(--accent-soft);padding:1px 5px;border-radiu
           <button data-v="group" aria-pressed="false">단톡</button>
           <button data-v="direct" aria-pressed="false">1:1</button>
           <button data-v="open" aria-pressed="false">오픈채팅</button>
+          <button data-v="opendirect" aria-pressed="false">오픈 1:1</button>
         </div>
       </div>
       <label class="check"><input id="hidePlus" type="checkbox" checked> 기업 채널 숨기기</label>
@@ -217,7 +218,7 @@ code{font-size:12.5px;background:var(--accent-soft);padding:1px 5px;border-radiu
 <script>
 const DATA = /*__KAKAO_DATA__*/null;
 const SERVER = /*__KAKAO_SERVER__*/null;  // {token} when opened through v2serve
-const KIND = {MultiChat:["group","단톡"],DirectChat:["direct","1:1"],OM:["open","오픈채팅"],OD:["open","오픈 1:1"],
+const KIND = {MultiChat:["group","단톡"],DirectChat:["direct","1:1"],OM:["open","오픈채팅"],OD:["opendirect","오픈 1:1"],
   PlusChat:["plus","기업 채널"],MemoChat:["memo","나와의 채팅"]};
 const MSG_LABEL = {2:"사진",3:"동영상",5:"파일",12:"이모티콘",20:"이모티콘",27:"사진 묶음",0:"알림"};
 const CALL = {v_invite:"보이스톡 거는 중", v_bye:"보이스톡 끝", v_cancel:"보이스톡 취소", v_deny:"보이스톡 거절"};
