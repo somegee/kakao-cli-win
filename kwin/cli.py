@@ -489,7 +489,7 @@ def _candidate_v2_keys_from_codecs(regions, codecs):
 
 # The 64-bit client keeps SQLCipher cipher contexts on a heap region that grows
 # past 128 MB once large rooms are loaded; skipping it silently loses keys.
-V2_MAX_REGION_MB = 1024
+V2_MAX_REGION_MB = int(os.environ.get("KAKAO_MAX_REGION_MB") or 1024)
 
 
 def cmd_v2recover(args):
