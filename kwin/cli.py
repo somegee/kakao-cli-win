@@ -496,7 +496,7 @@ def cmd_v2recover(args):
     pages = [(rel, first_page) for rel, _path, first_page in targets]
     if not pages:
         sys.exit("No current v2 .edb targets found.")
-    pids = memkey.find_pids()
+    pids = memkey.find_pids(memkey.client_process_names(user_dir))
     if not pids:
         sys.exit("KakaoTalk.exe is not running.")
 
@@ -609,9 +609,11 @@ def cmd_v2collect(args):
     if not os.path.isdir(dec_dir):
         sys.exit(f"No v2 decrypted dir at {dec_dir}. Run `v2decrypt` first.")
     contacts = {}
-    talk_user = os.path.join(dec_dir, "TalkUserDB.sqlite")
-    if os.path.exists(talk_user):
-        contacts = collect.load_contacts(talk_user)
+    for name in ("TalkUserDB.sqlite", "talkUser.sqlite"):  # 32-bit / 64-bit client
+        talk_user = os.path.join(dec_dir, name)
+        if os.path.exists(talk_user):
+            contacts = collect.load_contacts(talk_user)
+            break
     rooms = {}
     room_members = []
     chat_list = os.path.join(dec_dir, "chatListInfo.sqlite")
@@ -625,6 +627,27 @@ def cmd_v2collect(args):
         f"Collected {n} v2 messages from {len(contacts)} contacts "
         f"{len(rooms)} rooms and {len(room_members)} room-members -> {out_db}"
     )
+
+
+def cmd_v2view(args):
+    """Write a local HTML room picker (list -> select -> read -> return JSON)."""
+    from . import viewer
+
+    user_dir = _active_user_dir(args)
+    out_dir = os.path.join(OUT_ROOT, os.path.basename(user_dir))
+    html_path = os.path.join(out_dir, "viewer.html")
+    n = viewer.build_viewer(out_dir, html_path)
+    print(f"Wrote room picker with {n} rooms -> {html_path}")
+    print("Contains real chat text: open locally, do not upload.")
+
+
+def cmd_v2serve(args):
+    """Live room picker on 127.0.0.1 that can run v2recover/v2sync per room."""
+    from . import serve
+
+    user_dir = _active_user_dir(args)
+    out_dir = os.path.join(OUT_ROOT, os.path.basename(user_dir))
+    serve.serve(PROJECT_ROOT, os.path.abspath(OUT_ROOT), os.path.abspath(out_dir), args.port, not args.no_browser)
 
 
 def cmd_v2recent(args):
@@ -1166,6 +1189,8 @@ def main(argv=None):
                      ("v2recover", cmd_v2recover),
                      ("v2decrypt", cmd_v2decrypt),
                      ("v2collect", cmd_v2collect),
+                     ("v2view", cmd_v2view),
+                     ("v2serve", cmd_v2serve),
                      ("v2recent", cmd_v2recent),
                      ("v2rooms", cmd_v2rooms),
                      ("v2chat", cmd_v2chat),
@@ -1197,6 +1222,9 @@ def main(argv=None):
                             help="print full raw keys to console")
         if name == "v2decrypt":
             sp.add_argument("--keys", default=None)
+        if name == "v2serve":
+            sp.add_argument("--port", type=int, default=0, help="0 = pick a free port")
+            sp.add_argument("--no-browser", action="store_true")
         if name == "v2recent":
             sp.add_argument("--db", default=None)
             sp.add_argument("--limit", type=int, default=10)

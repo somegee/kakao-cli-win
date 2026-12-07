@@ -67,6 +67,8 @@ def load_contacts(talkuserdb_sqlite: str) -> Dict[int, str]:
     con = sqlite3.connect(talkuserdb_sqlite)
     con.text_factory = bytes
     try:
+        if _cols(con, "Profiles"):
+            return _load_contacts_profiles(con)
         table = "talkUser" if _cols(con, "talkUser") else None
         if not table:
             return contacts
@@ -81,6 +83,40 @@ def load_contacts(talkuserdb_sqlite: str) -> Dict[int, str]:
             contacts[u] = names[-1] if names else str(u)
     finally:
         con.close()
+    return contacts
+
+
+def _profile_name(nickname: Any, detail: Any) -> Optional[str]:
+    """Prefer the name I saved for a friend (friend_nickname) over their own nickname."""
+    text = _decode_text(detail)
+    if isinstance(text, str) and text:
+        try:
+            fd = json.loads(text).get("friend_detail") or {}
+            saved = fd.get("friend_nickname") if isinstance(fd, dict) else None
+            if isinstance(saved, str) and saved.strip():
+                return saved.strip()
+        except (TypeError, ValueError, AttributeError):
+            pass
+    nick = _decode_text(nickname)
+    return nick.strip() if isinstance(nick, str) and nick.strip() else None
+
+
+def _load_contacts_profiles(con: sqlite3.Connection) -> Dict[int, str]:
+    """64-bit client: talkUser.sqlite Profiles(userId, linkId, nickname, detail).
+
+    linkId = 0 is the friend profile; linkId > 0 is an open-chat profile.
+    Friend profiles win over open-chat profiles for the same userId.
+    """
+    contacts: Dict[int, str] = {}
+    rows = con.execute(
+        "SELECT userId, linkId, nickname, detail FROM Profiles "
+        "ORDER BY (linkId = 0) ASC"
+    )
+    for uid, _link, nickname, detail in rows:
+        u = _to_int(uid)
+        name = _profile_name(nickname, detail)
+        if isinstance(u, int) and name:
+            contacts[u] = name
     return contacts
 
 
@@ -117,6 +153,51 @@ def _json_names(value: Any) -> List[str]:
     return names
 
 
+def _member_label(value: str, contacts: Dict[int, str]) -> str:
+    """titleDisplayMembers on the 64-bit client is "id,id,id": map each id to a name."""
+    parts = [p.strip() for p in value.split(",") if p.strip()]
+    if parts and all(p.lstrip("-").isdigit() for p in parts):
+        return ", ".join(contacts.get(int(p), p) for p in parts)
+    return value
+
+
+META_TYPE_ROOM_TITLE = 3  # chatMetas.type for a room name set by a member
+
+
+def _load_meta_titles(con: sqlite3.Connection) -> Dict[int, str]:
+    """Room names shared with every member (chatMetas type 3)."""
+    if not _cols(con, "chatMetas"):
+        return {}
+    titles: Dict[int, str] = {}
+    rows = con.execute(
+        "SELECT chatId, content FROM chatMetas WHERE type = ?", (META_TYPE_ROOM_TITLE,)
+    )
+    for chat_id, content in rows:
+        text = _decode_text(content)
+        if isinstance(text, str) and text.strip():
+            titles[_to_int(chat_id)] = text.strip()
+    return titles
+
+
+def _load_openlink_names(openlink_sqlite: str) -> Dict[int, str]:
+    """Open chat names by linkId from openLinkListInfo.sqlite."""
+    if not os.path.exists(openlink_sqlite):
+        return {}
+    con = sqlite3.connect(openlink_sqlite)
+    con.text_factory = bytes
+    try:
+        if not _cols(con, "openLinkList"):
+            return {}
+        names: Dict[int, str] = {}
+        for link_id, name in con.execute("SELECT linkId, linkName FROM openLinkList"):
+            text = _decode_text(name)
+            if isinstance(text, str) and text.strip():
+                names[_to_int(link_id)] = text.strip()
+        return names
+    finally:
+        con.close()
+
+
 def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict[str, Any]]:
     """Load chat room metadata from current/v2 chatListInfo.sqlite."""
     rooms: Dict[int, Dict[str, Any]] = {}
@@ -138,9 +219,14 @@ def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict
         c_last_msg = _pick(cols, "lastChatMessage")
         c_direct = _pick(cols, "directChatMemberId")
         c_members = _pick(cols, "titleDisplayMembers")
+        c_link = _pick(cols, "linkId")
+        meta_titles = _load_meta_titles(con)
+        link_names = _load_openlink_names(
+            os.path.join(os.path.dirname(chatlist_sqlite), "openLinkListInfo.sqlite")
+        )
         wanted = [
             c_chat, c_type, c_count, c_custom, c_title, c_updated,
-            c_last_msg, c_direct, c_members,
+            c_last_msg, c_direct, c_members, c_link,
         ]
         sel_cols = [c for c in wanted if c]
         if not c_chat or not sel_cols:
@@ -153,14 +239,26 @@ def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict
             direct_id = _to_int(d.get(c_direct)) if c_direct else None
             raw_title = _decode_text(d.get(c_title)) if c_title else None
             member_names = _json_names(d.get(c_members)) if c_members else []
+            member_names = [_member_label(n, contacts) for n in member_names]
             title = raw_title.strip() if isinstance(raw_title, str) and raw_title.strip() else ""
             source = "chatRoomTitle" if title else ""
+            if not title and chat_id in meta_titles:
+                title = meta_titles[chat_id]
+                source = "chatMetas"
+            link_id = _to_int(d.get(c_link)) if c_link else None
+            if not title and link_id in link_names:
+                title = link_names[link_id]
+                source = "openLinkName"
             if not title and isinstance(direct_id, int) and direct_id in contacts:
                 title = contacts[direct_id]
                 source = "directChatMemberId"
             if not title and member_names:
                 title = ", ".join(dict.fromkeys(member_names[:8]))
                 source = "titleDisplayMembers"
+            room_type = _decode_text(d.get(c_type)) if c_type else None
+            if not title and room_type == "MemoChat":
+                title = "나와의 채팅"
+                source = "memoChat"
             if not title:
                 title = f"chatId:{chat_id}"
                 source = "fallback"

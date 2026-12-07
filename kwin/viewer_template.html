@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카카오톡 대화 가져오기</title>
+<style>
+:root{
+  --bg:#f6f7f8; --surface:#ffffff; --line:#e3e6e9; --text:#16191c; --muted:#5d6670;
+  --accent:#1f7a6b; --accent-ink:#ffffff; --accent-soft:#e3f1ee; --bubble:#eef0f2; --me:#1f7a6b; --me-ink:#ffffff;
+  --radius:8px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#111416; --surface:#181c1f; --line:#2a3035; --text:#e8ebed; --muted:#9aa4ad;
+    --accent:#3fae9b; --accent-ink:#0c1412; --accent-soft:#1d2e2b; --bubble:#22282c; --me:#2f8f7f; --me-ink:#f3fbf9; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;word-break:keep-all}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 20px 96px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:20px;margin:0;letter-spacing:-0.01em}
+.steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted)}
+.steps li{padding:4px 10px;border-radius:var(--radius);border:1px solid var(--line)}
+.steps li.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.view{display:none}.view.on{display:block}
+.toolbar{display:grid;grid-template-columns:minmax(200px,1fr) auto auto auto;gap:12px;align-items:end;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px}
+input[type=search]:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;color:var(--text);padding:7px 12px;font-size:14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.check{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text);padding-bottom:7px}
+.tablebox{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:calc(100dvh - 250px)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--accent-soft)}
+tbody tr.sel{background:var(--accent-soft)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.time{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+.title{max-width:460px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{font-size:12px;color:var(--muted);white-space:nowrap}
+.ok{color:var(--accent);font-weight:600}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line)}
+.bar .in{max-width:1180px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:var(--radius);padding:8px 16px;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.reader{display:grid;grid-template-columns:280px 1fr;gap:16px;height:calc(100dvh - 170px)}
+.roomlist{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:auto}
+.roomlist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);padding:10px 12px}
+.roomlist button[aria-current=true]{background:var(--accent-soft)}
+.roomlist small{display:block;color:var(--muted);font-size:12px}
+.chat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:auto;padding:16px 18px}
+.chat-head{position:sticky;top:-16px;margin:-16px -18px 8px;padding:14px 18px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+.chat h2{font-size:16px;margin:0 0 2px}
+.range{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0 4px}
+.range .seg button{padding:5px 10px;font-size:13px}
+input[type=date]{font:inherit;font-size:13px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:4px 8px}
+input[type=date]:disabled{opacity:.5}
+.range .btn{padding:5px 12px;font-size:13px}
+.count{font-size:13px;color:var(--muted);margin:4px 0}
+.count strong{color:var(--text)}
+.more{text-align:center;margin:8px 0}
+.recover{max-width:620px;margin:24px auto;padding:4px 0}
+.recover h3{font-size:16px;margin:0 0 10px}
+.recover ol{margin:0 0 16px;padding-left:20px;line-height:1.8}
+.progress,.alert{margin-top:14px;font-size:14px}
+.alert{color:#b4232c}
+@media (prefers-color-scheme: dark){.alert{color:#ff8a8f}}
+pre.log{max-height:140px;margin:8px 0 0;font-size:12px;white-space:pre-wrap}
+.chat .meta{font-size:12px;color:var(--muted)}
+.day{text-align:center;font-size:12px;color:var(--muted);margin:14px 0 8px}
+.msg{display:flex;flex-direction:column;align-items:flex-start;margin:6px 0;max-width:78%}
+.msg .who{font-size:12px;color:var(--muted);margin-bottom:2px}
+.msg .b{background:var(--bubble);border-radius:var(--radius);padding:7px 11px;white-space:pre-wrap;word-break:break-word}
+.msg .t{font-size:11px;color:var(--muted);margin-top:2px}
+.msg.me{margin-left:auto;align-items:flex-end}
+.msg.me .b{background:var(--me);color:var(--me-ink)}
+.msg .b.sys{background:none;border:1px dashed var(--line);color:var(--muted)}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;overflow:auto;max-height:calc(100dvh - 300px);font-size:12.5px;line-height:1.5}
+.note{color:var(--muted);font-size:13px;margin:8px 0 14px;max-width:75ch}
+code{font-size:12.5px;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+@media (max-width:767px){
+  .toolbar{grid-template-columns:1fr}
+  .reader{grid-template-columns:1fr;height:auto}
+  .roomlist{max-height:220px}
+  .chat{min-height:60dvh}
+  .msg{max-width:92%}
+}
+.subbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:0 0 12px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.subbar .seg button{padding:5px 10px;font-size:13px}
+.subbar .hint{font-size:12px;color:var(--muted);margin-left:auto;max-width:42ch}
+.collect-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.collect-head h2{font-size:17px;margin:0}
+.collect-head .note{margin:4px 0 0}
+.chip{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:var(--radius);border:1px solid var(--line);white-space:nowrap}
+.chip.ok{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:600}
+.chip.ready{border-color:var(--accent);color:var(--accent)}
+.chip.wait{color:var(--muted)}
+.chip.queued{border-style:dashed;border-color:var(--accent);color:var(--accent)}
+.chip.busy{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chip.fail{color:#b4232c;border-color:currentColor}
+@media (prefers-color-scheme: dark){.chip.fail{color:#ff8a8f}}
+.why{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.jobbox{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;font-size:14px}
+.btn.sm{padding:4px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>카카오톡 대화 가져오기</h1>
+    <ol class="steps" aria-label="진행 단계">
+      <li data-step="pick">방 고르기</li>
+      <li data-step="collect">수집</li>
+      <li data-step="read">기간·대화 확인</li>
+      <li data-step="done">결과</li>
+    </ol>
+  </header>
+
+  <section id="v-pick" class="view" aria-label="채팅방 목록">
+    <div class="toolbar">
+      <label class="field">방 이름 검색
+        <input id="q" type="search" placeholder="방 이름 일부">
+      </label>
+      <div class="field">목록 기간 (마지막 대화 기준)
+        <div class="seg" id="period">
+          <button data-v="7" aria-pressed="true">7일</button>
+          <button data-v="30" aria-pressed="false">30일</button>
+          <button data-v="0" aria-pressed="false">전체</button>
+        </div>
+      </div>
+      <div class="field">종류
+        <div class="seg" id="kind">
+          <button data-v="all" aria-pressed="true">전체</button>
+          <button data-v="group" aria-pressed="false">단톡</button>
+          <button data-v="direct" aria-pressed="false">1:1</button>
+          <button data-v="open" aria-pressed="false">오픈채팅</button>
+        </div>
+      </div>
+      <label class="check"><input id="hidePlus" type="checkbox" checked> 기업 채널 숨기기</label>
+    </div>
+    <div class="subbar" id="defRange"></div>
+    <div class="tablebox">
+      <table>
+        <thead><tr>
+          <th style="width:40px"><input id="all" type="checkbox" aria-label="보이는 방 모두 선택"></th>
+          <th>마지막 대화</th><th>종류</th><th>방</th><th class="num">인원</th><th class="num">가져온 메시지</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="v-collect" class="view" aria-label="선택한 방 수집">
+    <div class="collect-head">
+      <div>
+        <h2>선택한 방 수집</h2>
+        <p class="note">아직 대화를 못 가져온 방은 PC 카카오톡에서 그 방 창을 열어 주세요. 열린 창은 실시간으로 확인하고, 열린 방은 한 번에 묶어서 수집합니다. 카카오톡은 잠금이 풀려 있어야 합니다.</p>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <label class="check" style="padding:0"><input id="auto" type="checkbox" checked> 창이 열리면 자동 수집</label>
+        <button class="btn" id="collectNow">열린 방 지금 수집</button>
+      </div>
+    </div>
+    <div class="tablebox" style="max-height:none">
+      <table>
+        <thead><tr><th>방</th><th>종류</th><th>상태</th><th class="num">메시지</th><th style="width:120px"></th></tr></thead>
+        <tbody id="crow"></tbody>
+      </table>
+    </div>
+    <div id="jobbox"></div>
+  </section>
+
+  <section id="v-read" class="view" aria-label="선택한 방 대화">
+    <div class="reader">
+      <nav class="roomlist" id="picked" aria-label="선택한 방"></nav>
+      <article class="chat" id="chat" aria-live="polite"></article>
+    </div>
+  </section>
+
+  <section id="v-done" class="view" aria-label="결과">
+    <div class="subbar" id="exportBar">
+      <div class="field">내보낼 형식
+        <div class="seg" id="fmt">
+          <button data-v="json" aria-pressed="true">JSON</button>
+          <button data-v="csv" aria-pressed="false">CSV (엑셀)</button>
+          <button data-v="txt" aria-pressed="false">텍스트</button>
+        </div>
+      </div>
+      <button class="btn primary" id="download">내려받기</button>
+      <button class="btn" id="saveLocal" hidden>PC에 저장</button>
+      <button class="btn" id="copy">복사</button>
+      <span class="hint" id="exportMsg">JSON은 프로그램·에이전트용, CSV는 엑셀, 텍스트는 카톡 대화 내보내기와 비슷한 형식입니다.</span>
+    </div>
+    <p class="note">아래 값이 이 화면이 돌려주는 결과입니다. 페이지 안에서는 <code>window.kakaoPicker.getResult()</code>로 받고, 결과를 만들 때마다 <code>kakao-picker:result</code> 이벤트가 나갑니다. 파일로 연 화면을 iframe에 넣어 쓰면 부모 창으로 <code>postMessage</code>도 보냅니다.</p>
+    <pre id="out"></pre>
+  </section>
+</div>
+
+<div class="bar"><div class="in">
+  <span id="status" aria-live="polite"></span>
+  <span style="display:flex;gap:8px">
+    <button class="btn" id="back" hidden>이전</button>
+    <button class="btn primary" id="next" disabled>다음</button>
+  </span>
+</div></div>
+
+<script>
+const DATA = /*__KAKAO_DATA__*/null;
+const SERVER = /*__KAKAO_SERVER__*/null;  // {token} when opened through v2serve
+const KIND = {MultiChat:["group","단톡"],DirectChat:["direct","1:1"],OM:["open","오픈채팅"],OD:["open","오픈 1:1"],
+  PlusChat:["plus","기업 채널"],MemoChat:["memo","나와의 채팅"]};
+const MSG_LABEL = {2:"사진",3:"동영상",5:"파일",12:"이모티콘",20:"이모티콘",27:"사진 묶음",0:"알림"};
+const CALL = {v_invite:"보이스톡 거는 중", v_bye:"보이스톡 끝", v_cancel:"보이스톡 취소", v_deny:"보이스톡 거절"};
+const PAGE = 300, WINDOW_POLL_MS = 1500, JOB_POLL_MS = 1000;
+// A room's DB key can show up in memory a little after its window opens, so a
+// miss on an open window is retried automatically a few times.
+const AUTO_RETRY_MAX = 2, AUTO_RETRY_DELAY_MS = 15000;
+const RECOVER_COMMANDS = ["python -m kwin v2serve (화면에서 수집)", "또는 python -m kwin v2recover → v2sync → v2view"];
+const ORDER = SERVER ? ["pick","collect","read","done"] : ["pick","read","done"];
+const NEXT_LABEL = {pick: SERVER ? "수집 단계로" : "선택한 방 보기", collect:"기간·대화 확인", read:"결과 만들기"};
+const state = {step:"pick", period:7, kind:"all", q:"", hidePlus:true, selected:new Set(),
+  current:null, defaultRange:{preset:"all", from:"", to:""}, ranges:{}, shown:PAGE, result:null};
+const col = {open:{}, available:true, titles:[], attempted:new Set(), failed:{}, auto:true, timer:null, note:"",
+  queue:new Map(), retries:{}, retryAt:{}};  // chatId -> {chatId, force}: waits for the running pass to finish
+const job = {snap:{status:"idle"}, timer:null};
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fmt = (sec) => { if (!sec) return "-"; const d = new Date(sec * 1000);
+  return `${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const iso = (sec) => sec ? new Date(sec * 1000).toISOString() : null;
+const kindOf = (r) => KIND[r.type] || ["etc", r.type || "기타"];
+const roomById = new Map(DATA.rooms.map((r) => [r.chatId, r]));
+const msgCache = new Map();
+const selectedRooms = () => DATA.rooms.filter((r) => state.selected.has(r.chatId));
+const pendingRooms = () => selectedRooms().filter((r) => !r.recovered);
+
+function messagesOf(id){
+  if (msgCache.has(id)) return msgCache.get(id);
+  const raw = DATA.messages[id];
+  const list = raw ? raw.rows.map(([logId, authorId, type, text, sentAt]) =>
+    ({logId, authorId, author: raw.authors[authorId] || authorId, type, text, sentAt})) : [];
+  msgCache.set(id, list);
+  return list;
+}
+
+/* ---------- 서버 ---------- */
+async function api(path, opts = {}){
+  const res = await fetch(path, {...opts, headers:{"X-Kakao-Token":SERVER.token, "Content-Type":"application/json"}});
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok && res.status !== 409 && res.status !== 412) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+async function loadRoom(id){
+  const data = await api(`/api/room?chatId=${id}`);
+  const r = roomById.get(id);
+  if (data.room && r) Object.assign(r, data.room);
+  if (data.messages) DATA.messages[id] = data.messages;
+  msgCache.delete(id);
+}
+
+/* ---------- 기간 ---------- */
+const rangeOf = (id) => state.ranges[id] || state.defaultRange;
+function bounds(range){
+  const now = Date.now() / 1000;
+  if (range.preset === "7") return [now - 7 * 86400, Infinity];
+  if (range.preset === "30") return [now - 30 * 86400, Infinity];
+  if (range.preset === "custom") {
+    const from = range.from ? new Date(range.from + "T00:00:00").getTime() / 1000 : -Infinity;
+    const to = range.to ? new Date(range.to + "T00:00:00").getTime() / 1000 + 86400 : Infinity;
+    return [from, to];
+  }
+  return [-Infinity, Infinity];
+}
+function inRange(id){
+  const [a, b] = bounds(rangeOf(id));
+  return messagesOf(id).filter((m) => m.sentAt >= a && m.sentAt < b);
+}
+function labelOf(range){
+  if (range.preset === "7") return "최근 7일";
+  if (range.preset === "30") return "최근 30일";
+  if (range.preset === "custom") return `${range.from || "처음"} ~ ${range.to || "끝"}`;
+  return "전체 기간";
+}
+function rangeForResult(id){
+  const r = rangeOf(id), [a, b] = bounds(r);
+  return {preset:r.preset, label:labelOf(r),
+    fromIso: Number.isFinite(a) ? new Date(a * 1000).toISOString() : null,
+    toIso: Number.isFinite(b) ? new Date(Math.min(b, Date.now() / 1000) * 1000).toISOString() : null};
+}
+function rangeInputs(range, opts = {}){
+  const btn = (v, label) => `<button data-preset="${v}" aria-pressed="${range.preset === v}">${label}</button>`;
+  const dis = range.preset === "custom" ? "" : "disabled";
+  return `<div class="field">${opts.title}
+      <div class="seg">${btn("all","전체")}${btn("7","최근 7일")}${btn("30","최근 30일")}${btn("custom","직접 지정")}</div>
+    </div>
+    <label class="field">시작일<input type="date" data-date="from" value="${range.from}" min="${opts.min || ""}" max="${opts.max || ""}" ${dis}></label>
+    <label class="field">종료일<input type="date" data-date="to" value="${range.to}" min="${opts.min || ""}" max="${opts.max || ""}" ${dis}></label>`;
+}
+
+/* ---------- 1. 방 고르기 ---------- */
+function visibleRooms(){
+  const since = state.period ? Date.now() / 1000 - state.period * 86400 : 0;
+  const q = state.q.trim().toLowerCase();
+  return DATA.rooms.filter((r) => {
+    const k = kindOf(r)[0];
+    if (r.lastAt < since) return false;
+    if (state.hidePlus && k === "plus") return false;
+    if (state.kind !== "all" && k !== state.kind) return false;
+    return !q || r.title.toLowerCase().includes(q);
+  });
+}
+function renderDefRange(){
+  $("#defRange").innerHTML = rangeInputs(state.defaultRange, {title:"가져올 대화 기간 (선택한 방 모두)"}) +
+    `<span class="hint">방 안의 어느 기간 대화를 가져올지 정합니다. 다음 단계에서 방마다 바꿀 수 있습니다.</span>`;
+}
+function renderRows(){
+  const rooms = visibleRooms();
+  $("#rows").innerHTML = rooms.length ? rooms.map((r) => {
+    const on = state.selected.has(r.chatId);
+    return `<tr class="${on ? "sel" : ""}" data-id="${r.chatId}">
+      <td><input type="checkbox" ${on ? "checked" : ""} aria-label="${esc(r.title)} 선택"></td>
+      <td class="time">${fmt(r.lastAt)}</td>
+      <td class="kind">${kindOf(r)[1]}</td>
+      <td><div class="title" title="${esc(r.title)}">${esc(r.title)}</div></td>
+      <td class="num">${r.members}</td>
+      <td class="num">${r.recovered ? `<span class="ok">${r.recovered.toLocaleString()}</span>` : "-"}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">조건에 맞는 방이 없습니다. 기간을 늘리거나 검색어를 지워 보세요.</td></tr>`;
+  const ids = rooms.map((r) => r.chatId);
+  $("#all").checked = ids.length > 0 && ids.every((id) => state.selected.has(id));
+  renderBar();
+}
+
+/* ---------- 2. 수집 (v2serve) ---------- */
+function roomStatus(r){
+  const s = job.snap, busy = s.status === "running" && (s.chatIds || []).includes(r.chatId);
+  if (busy) return ["busy", "수집 중", s.stage];
+  if (r.recovered) return ["ok", "수집됨", ""];
+  if (col.queue.has(r.chatId)) return ["queued", "대기열", "지금 수집이 끝나면 바로 이어서 시작해요"];
+  if (!col.available) return ["wait", "창 확인 불가", "Windows에서만 창을 확인합니다. [그래도 수집]을 눌러 주세요."];
+  if (col.open[r.chatId]) {
+    if (col.retryAt[r.chatId]) {
+      const sec = Math.max(0, Math.ceil((col.retryAt[r.chatId] - Date.now()) / 1000));
+      return ["queued", "자동 재시도 대기", `열쇠가 아직 메모리에 없어요. ${sec}초 뒤 다시 찾습니다 (${col.retries[r.chatId]}/${AUTO_RETRY_MAX})`];
+    }
+    if (col.failed[r.chatId]) return ["fail", "열쇠 못 찾음", col.failed[r.chatId]];
+    return ["ready", "창 열림 · 수집 대기", col.auto ? "곧 자동으로 수집합니다" : "[열린 방 지금 수집]을 눌러 주세요"];
+  }
+  if (col.failed[r.chatId]) return ["fail", "못 가져옴", col.failed[r.chatId]];
+  return ["wait", "창을 켜 주세요", "지금은 카카오톡에서 이 방 창이 꺼져 있는 것으로 확인돼요"];
+}
+function overallLine(){
+  const rooms = selectedRooms(), done = rooms.filter((r) => r.recovered).length;
+  const failed = rooms.filter((r) => !r.recovered && col.failed[r.chatId]).length;
+  const rest = rooms.length - done - failed;
+  return `<div class="jobbox"><strong>전체 ${rooms.length}개 방</strong> · 수집됨 ${done}개${
+    failed ? ` · 못 가져옴 ${failed}개` : ""}${rest ? ` · 남음 ${rest}개` : ""}</div>`;
+}
+function renderCollect(){
+  const rooms = selectedRooms();
+  $("#crow").innerHTML = rooms.map((r) => {
+    const [cls, label, why] = roomStatus(r);
+    const action = cls === "wait" ? `<button class="btn sm" data-force="${r.chatId}" title="방 이름이 카톡 창 제목과 달라 못 찾는 경우">그래도 수집</button>`
+      : cls === "fail" ? `<button class="btn sm" data-force="${r.chatId}">다시 시도</button>`
+      : cls === "queued" ? `<button class="btn sm" data-unqueue="${r.chatId}">대기 취소</button>` : "";
+    return `<tr><td><div class="title">${esc(r.title)}</div></td><td class="kind">${kindOf(r)[1]}</td>
+      <td><span class="chip ${cls}">${label}</span>${why ? `<span class="why">${esc(why)}</span>` : ""}</td>
+      <td class="num">${r.recovered ? r.recovered.toLocaleString() : "-"}</td><td>${action}</td></tr>`;
+  }).join("");
+  const s = job.snap;
+  let box = "";
+  if (s.status === "running") {
+    const names = (s.chatIds || []).map((id) => `「${esc(roomById.get(id)?.title || id)}」`).join(", ");
+    box = `<div class="jobbox" role="status"><strong>${esc(s.stage)}</strong> · ${s.elapsed || 0}초 · ${names}
+      <pre class="log">${esc((s.log || []).slice(-6).join("\n"))}</pre></div>`;
+  } else if (s.status === "failed") {
+    box = `<div class="jobbox alert">${esc(s.error || "수집에 실패했습니다.")}<pre class="log">${esc((s.log || []).slice(-6).join("\n"))}</pre></div>`;
+  } else if (col.note) {
+    box = `<div class="jobbox">${esc(col.note)}</div>`;
+  }
+  box = overallLine() + box;
+  $("#jobbox").innerHTML = box;
+  const left = pendingRooms().length;
+  $("#collectNow").disabled = !pendingRooms().some((r) => col.open[r.chatId] && !col.queue.has(r.chatId));
+  renderBar(left);
+}
+async function pollWindows(){
+  clearTimeout(col.timer);
+  if (state.step !== "collect") return;
+  const ids = pendingRooms().map((r) => r.chatId);
+  if (ids.length) {
+    try {
+      const w = await api(`/api/windows?chatIds=${ids.join(",")}`);
+      col.available = w.available; col.titles = w.titles;
+      for (const id of ids) {
+        const nowOpen = !!w.open[id];
+        if (!nowOpen && col.open[id]) { col.attempted.delete(id); delete col.failed[id]; delete col.retries[id]; }
+        col.open[id] = nowOpen;
+      }
+    } catch (e) { col.note = `창 확인에 실패했습니다: ${e.message}`; }
+    if (col.auto) {
+      const ready = ids.filter((id) => col.open[id] && !col.attempted.has(id) && !col.queue.has(id));
+      if (ready.length) { ready.forEach((id) => col.attempted.add(id)); enqueue(ready.map((chatId) => ({chatId}))); }
+    }
+  }
+  renderCollect();
+  col.timer = setTimeout(pollWindows, WINDOW_POLL_MS);
+}
+function enqueue(rooms){
+  if (job.snap.status !== "running") return startBatch(rooms);
+  const running = new Set(job.snap.chatIds || []);
+  for (const r of rooms) {
+    if (running.has(r.chatId)) continue;
+    const prev = col.queue.get(r.chatId);
+    col.queue.set(r.chatId, {chatId:r.chatId, force: !!(r.force || prev?.force)});
+    delete col.failed[r.chatId];
+  }
+  renderCollect();
+}
+function drainQueue(){
+  if (job.snap.status === "running" || !col.queue.size) return;
+  const rooms = [...col.queue.values()].filter((q) => !roomById.get(q.chatId)?.recovered);
+  col.queue.clear();
+  if (rooms.length) startBatch(rooms);
+}
+async function startBatch(rooms){
+  for (const r of rooms) { col.attempted.add(r.chatId); delete col.failed[r.chatId]; }
+  try {
+    const res = await api("/api/recover", {method:"POST", body:JSON.stringify({rooms})});
+    if (res.error === "room_not_open") { col.note = "열린 방 창이 없어 수집하지 않았습니다."; return renderCollect(); }
+    job.snap = res.job || res;
+    col.note = "";
+  } catch (e) {
+    job.snap = {status:"failed", error:`서버에 요청하지 못했습니다: ${e.message}`};
+  }
+  renderCollect();
+  pollJob();
+}
+function pollJob(){
+  clearTimeout(job.timer);
+  if (job.snap.status !== "running") return;
+  job.timer = setTimeout(async () => {
+    try { job.snap = await api("/api/job"); }
+    catch (e) { job.snap = {...job.snap, status:"failed", error:`진행 상황을 못 읽었습니다: ${e.message}`}; }
+    if (job.snap.status === "done") finishBatch(job.snap);
+    if (job.snap.status !== "running") drainQueue();
+    if (state.step === "collect") renderCollect();
+    pollJob();
+  }, JOB_POLL_MS);
+}
+function scheduleRetry(id){
+  const n = (col.retries[id] || 0) + 1;
+  if (col.auto && col.open[id] && n <= AUTO_RETRY_MAX) {
+    col.retries[id] = n;
+    col.retryAt[id] = Date.now() + AUTO_RETRY_DELAY_MS;
+    setTimeout(() => {
+      delete col.retryAt[id];
+      if (!roomById.get(id)?.recovered) enqueue([{chatId:id}]);
+    }, AUTO_RETRY_DELAY_MS);
+    return;
+  }
+  col.failed[id] = n > AUTO_RETRY_MAX
+    ? `${AUTO_RETRY_MAX}번 다시 찾아도 열쇠가 없었어요. 방 창에서 대화를 조금 위로 올려 본 뒤 [다시 시도]를 눌러 주세요.`
+    : "열쇠를 못 찾았어요. 카톡 잠금 해제를 확인하고 다시 시도해 주세요.";
+}
+function finishBatch(snap){
+  for (const [id, n] of Object.entries(snap.counts || {})) {
+    const r = roomById.get(id);
+    if (r && r.recovered !== n) { r.recovered = n; delete DATA.messages[id]; msgCache.delete(id); }
+  }
+  const got = [], miss = [];
+  for (const [id, res] of Object.entries(snap.results || {})) {
+    if (res.got) got.push(id);
+    else { miss.push(id); scheduleRetry(id); }
+  }
+  const names = (ids) => ids.map((id) => `「${roomById.get(id)?.title || id}」`).join(", ");
+  col.note = `방금 수집(${got.length + miss.length}개 방): ${got.length ? names(got) + " 가져옴" : "가져온 방 없음"}${
+    miss.length ? ` · ${names(miss)} 못 가져옴` : ""}`;
+}
+
+/* ---------- 3. 기간·대화 확인 ---------- */
+function renderReader(){
+  const rooms = selectedRooms();
+  if (!rooms.some((r) => r.chatId === state.current)) state.current = rooms[0]?.chatId;
+  $("#picked").innerHTML = rooms.map((r) => {
+    const sub = r.recovered ? `${labelOf(rangeOf(r.chatId))} · ${DATA.messages[r.chatId] ? inRange(r.chatId).length.toLocaleString() + "개" : "불러오기 전"}`
+      : "메시지 없음 (수집 필요)";
+    return `<button data-id="${r.chatId}" aria-current="${r.chatId === state.current}">${esc(r.title)}<small>${sub}</small></button>`;
+  }).join("");
+  renderChat(roomById.get(state.current));
+}
+function structured(m){
+  if (m.type === 1 || !m.text.startsWith("{")) return null;
+  try {
+    const o = JSON.parse(m.text);
+    if (CALL[o.type]) {
+      const s = o.duration ? ` ${Math.floor(o.duration / 60)}분 ${o.duration % 60}초` : "";
+      return `[${CALL[o.type]}${s}]`;
+    }
+    return `[${MSG_LABEL[m.type] || "종류 " + m.type}]`;
+  } catch { return null; }
+}
+function msgText(m){
+  const s = structured(m);
+  if (s) return {text:s, sys:true};
+  if (m.text) return {text:m.text, sys:false};
+  return {text:`[${MSG_LABEL[m.type] || "내용 없음, 종류 " + m.type}]`, sys:true};
+}
+function renderChat(r){
+  const box = $("#chat");
+  if (!r) { box.innerHTML = ""; return; }
+  const head = `<div class="chat-head"><h2>${esc(r.title)}</h2><div class="meta">${kindOf(r)[1]} · ${r.members}명 · 마지막 대화 ${fmt(r.lastAt)}</div>`;
+  if (!r.recovered) {
+    box.innerHTML = head + `</div><div class="empty">이 방은 아직 메시지를 가져오지 못했습니다.<br>${SERVER
+      ? `<button class="btn" id="toCollect" style="margin-top:12px">수집 단계로 돌아가기</button>`
+      : "카톡에서 이 방을 연 채로 <code>v2recover</code> → <code>v2sync</code> → <code>v2view</code>를 실행하세요. 결과에는 <code>status: \"needs_recover\"</code>가 들어갑니다."}</div>`;
+    return;
+  }
+  if (!DATA.messages[r.chatId] && SERVER) {
+    box.innerHTML = head + `</div><div class="empty">대화를 불러오는 중…</div>`;
+    loadRoom(r.chatId).then(() => { if (state.current === r.chatId) renderReader(); renderBar(); })
+      .catch((e) => { box.innerHTML += `<div class="alert">불러오지 못했습니다: ${esc(e.message)}</div>`; });
+    return;
+  }
+  const msgs = messagesOf(r.chatId);
+  const min = msgs.length ? ymd(new Date(msgs[0].sentAt * 1000)) : "";
+  const max = msgs.length ? ymd(new Date(msgs[msgs.length - 1].sentAt * 1000)) : "";
+  const all = inRange(r.chatId), shown = all.slice(-state.shown);
+  let html = head + `<div class="range">${rangeInputs(rangeOf(r.chatId), {title:"이 방에서 가져올 대화 기간", min, max})}
+      <button class="btn" id="applyAll" title="지금 기간을 선택한 모든 방에 똑같이 적용">모든 방에 적용</button></div>
+    <div class="meta">PC 카톡에 있는 대화 범위 ${min || "-"} ~ ${max || "-"}</div></div>`;
+  html += `<div class="count">이 기간 메시지 <strong>${all.length.toLocaleString()}</strong>개${
+    all.length > shown.length ? `, 화면에는 최근 ${shown.length.toLocaleString()}개` : ""}</div>`;
+  if (all.length > shown.length) html += `<div class="more"><button class="btn" id="more">이전 메시지 ${PAGE}개 더 보기</button></div>`;
+  if (!all.length) html += `<div class="empty">이 기간에는 대화가 없습니다. 기간을 넓혀 보세요.</div>`;
+  let day = "";
+  for (const m of shown) {
+    const d = fmt(m.sentAt).slice(0, 10);
+    if (d !== day) { day = d; html += `<div class="day">${d}</div>`; }
+    const me = DATA.me && m.authorId === DATA.me, t = msgText(m);
+    html += `<div class="msg${me ? " me" : ""}">${me ? "" : `<span class="who">${esc(m.author)}</span>`}
+      <div class="b${t.sys ? " sys" : ""}">${esc(t.text)}</div><span class="t">${fmt(m.sentAt).slice(11)}</span></div>`;
+  }
+  const keepTop = box.scrollHeight - box.scrollTop;
+  box.innerHTML = html;
+  box.scrollTop = state.keepScroll ? box.scrollHeight - keepTop : box.scrollHeight;
+  state.keepScroll = false;
+}
+function setRoomRange(id, patch){
+  state.ranges[id] = {...rangeOf(id), ...patch};
+  state.shown = PAGE;
+  renderReader(); renderBar();
+}
+
+/* ---------- 4. 결과 ---------- */
+function roomResult(r){
+  const base = {chatId:r.chatId, title:r.title, type:r.type, kind:kindOf(r)[1], members:r.members,
+    lastAt:r.lastAt, lastAtIso:iso(r.lastAt), range:rangeForResult(r.chatId)};
+  if (!r.recovered) {
+    return {...base, status:"needs_recover", messageCount:0, messages:[],
+      recover:{reason:"이 방의 대화 DB 열쇠를 아직 메모리에서 뽑지 못했습니다.",
+        needsUser:"PC 카카오톡이 로그인·잠금 해제 상태이고, 이 방 창이 열려 있어야 합니다.",
+        openRoom:{title:r.title, chatId:r.chatId}, commands:RECOVER_COMMANDS}};
+  }
+  const msgs = inRange(r.chatId);
+  return {...base, status:"ok", recoveredTotal:r.recovered, messageCount:msgs.length,
+    messages: msgs.map((m) => ({logId:m.logId, authorId:m.authorId, author:m.author,
+      isMe: !!DATA.me && m.authorId === DATA.me, type:m.type, display:msgText(m).text, text:m.text,
+      sentAt:m.sentAt, sentAtIso:iso(m.sentAt)}))};
+}
+async function buildResult(){
+  if (SERVER) for (const r of selectedRooms()) if (r.recovered && !DATA.messages[r.chatId]) await loadRoom(r.chatId);
+  const rooms = selectedRooms().map(roomResult);
+  return {generatedAt:new Date().toISOString(),
+    summary:{rooms:rooms.length, ok:rooms.filter((r) => r.status === "ok").length,
+      needsRecover:rooms.filter((r) => r.status === "needs_recover").map((r) => r.title),
+      messages:rooms.reduce((s, r) => s + r.messageCount, 0)},
+    rooms};
+}
+async function renderResult(){
+  $("#out").textContent = "결과를 만드는 중…";
+  state.result = await buildResult();
+  const text = JSON.stringify(state.result, null, 2), MAX = 200000;
+  $("#out").textContent = text.length > MAX ? text.slice(0, MAX) + "\n… (화면에는 앞부분만 보입니다. 복사·내려받기는 전체)" : text;
+  window.dispatchEvent(new CustomEvent("kakao-picker:result", {detail: state.result}));
+  if (window.parent !== window) window.parent.postMessage({type:"kakao-picker:result", payload:state.result}, "*");
+  renderBar();
+}
+window.kakaoPicker = {
+  getSelection: () => selectedRooms().map((r) => ({chatId:r.chatId, range:rangeForResult(r.chatId)})),
+  getResult: () => state.result,
+};
+
+/* ---------- 단계·막대 ---------- */
+function renderBar(left){
+  const n = state.selected.size, step = state.step;
+  const msgTotal = () => selectedRooms().reduce((s, r) => s + (DATA.messages[r.chatId] ? inRange(r.chatId).length : 0), 0);
+  const st = {
+    pick:`${visibleRooms().length}개 방 중 ${n}개 선택 · 대화 기간 ${labelOf(state.defaultRange)}`,
+    collect: (left ?? pendingRooms().length) ? `방 ${n}개 중 ${left ?? pendingRooms().length}개 수집 남음` : `방 ${n}개 모두 수집됨`,
+    read:`방 ${n}개, 고른 기간 메시지 ${msgTotal().toLocaleString()}개`,
+    done: state.result ? `방 ${n}개, 메시지 ${state.result.summary.messages.toLocaleString()}개` : "",
+  }[step];
+  $("#status").textContent = st;
+  $("#back").hidden = step === "pick";
+  $("#next").hidden = step === "done";
+  $("#next").textContent = NEXT_LABEL[step] || "다음";
+  $("#next").disabled = n === 0;
+}
+function go(step){
+  state.step = step;
+  for (const v of ["pick","collect","read","done"]) $("#v-" + v).classList.toggle("on", v === step);
+  document.querySelectorAll(".steps li").forEach((li) => {
+    li.hidden = !ORDER.includes(li.dataset.step);
+    li.classList.toggle("on", li.dataset.step === step);
+  });
+  if (step === "pick") { renderDefRange(); renderRows(); }
+  if (step === "collect") {
+    renderCollect(); pollWindows();
+    // resume a pass that was already running (e.g. after a page reload)
+    api("/api/job").then((s) => { if (s.status === "running") { job.snap = s; pollJob(); renderCollect(); } }).catch(() => {});
+  }
+  if (step === "read") renderReader();
+  if (step === "done") renderResult();
+  renderBar();
+}
+const move = (d) => go(ORDER[ORDER.indexOf(state.step) + d]);
+
+/* ---------- 이벤트 ---------- */
+$("#rows").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  const id = tr.dataset.id;
+  state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+  renderRows();
+});
+$("#all").addEventListener("change", (e) => {
+  for (const r of visibleRooms()) e.target.checked ? state.selected.add(r.chatId) : state.selected.delete(r.chatId);
+  renderRows();
+});
+for (const [id, key, cast] of [["#period","period",Number],["#kind","kind",String]]) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    state[key] = cast(b.dataset.v);
+    $(id).querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    renderRows();
+  });
+}
+$("#q").addEventListener("input", (e) => { state.q = e.target.value; renderRows(); });
+$("#hidePlus").addEventListener("change", (e) => { state.hidePlus = e.target.checked; renderRows(); });
+$("#defRange").addEventListener("click", (e) => {
+  const p = e.target.closest("[data-preset]"); if (!p) return;
+  state.defaultRange = {...state.defaultRange, preset:p.dataset.preset}; renderDefRange(); renderBar();
+});
+$("#defRange").addEventListener("change", (e) => {
+  const k = e.target.dataset.date; if (!k) return;
+  state.defaultRange = {...state.defaultRange, [k]: e.target.value}; renderBar();
+});
+$("#auto").addEventListener("change", (e) => { col.auto = e.target.checked; if (col.auto) col.attempted.clear(); renderCollect(); });
+$("#collectNow").addEventListener("click", () => {
+  const ready = pendingRooms().filter((r) => col.open[r.chatId]).map((r) => ({chatId:r.chatId}));
+  if (ready.length) enqueue(ready);
+});
+$("#crow").addEventListener("click", (e) => {
+  const u = e.target.closest("[data-unqueue]");
+  if (u) { col.queue.delete(u.dataset.unqueue); col.attempted.add(u.dataset.unqueue); return renderCollect(); }
+  const b = e.target.closest("[data-force]"); if (!b) return;
+  delete col.retries[b.dataset.force];
+  enqueue([{chatId:b.dataset.force, force:true}]);
+});
+$("#picked").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  state.current = b.dataset.id; state.shown = PAGE; renderReader();
+});
+$("#chat").addEventListener("click", (e) => {
+  const id = state.current;
+  const p = e.target.closest("[data-preset]");
+  if (p) return setRoomRange(id, {preset:p.dataset.preset});
+  if (e.target.id === "toCollect") return go("collect");
+  if (e.target.id === "more") { state.shown += PAGE; state.keepScroll = true; return renderChat(roomById.get(id)); }
+  if (e.target.id === "applyAll") {
+    state.defaultRange = {...rangeOf(id)}; state.ranges = {};
+    renderReader(); renderBar();
+    $("#status").textContent = `선택한 방 ${state.selected.size}개에 "${labelOf(state.defaultRange)}" 적용`;
+  }
+});
+$("#chat").addEventListener("change", (e) => {
+  const k = e.target.dataset.date; if (k) setRoomRange(state.current, {[k]: e.target.value});
+});
+$("#next").addEventListener("click", () => move(1));
+$("#back").addEventListener("click", () => move(-1));
+/* ---------- 내보내기 ---------- */
+const FORMATS = {
+  json: {ext:"json", mime:"application/json"},
+  csv: {ext:"csv", mime:"text/csv"},
+  txt: {ext:"txt", mime:"text/plain"},
+};
+let exportFormat = "json";
+const csvCell = (v) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+function exportText(fmt, result){
+  if (fmt === "json") return JSON.stringify(result, null, 2);
+  if (fmt === "csv") {
+    const head = ["chatId","room","kind","sentAt","localTime","author","isMe","type","message"];
+    const lines = [head.join(",")];
+    for (const r of result.rooms) for (const m of r.messages)
+      lines.push([r.chatId, r.title, r.kind, m.sentAtIso, fmt2(m.sentAt), m.author, m.isMe, m.type, m.display].map(csvCell).join(","));
+    return "\ufeff" + lines.join("\r\n");  // BOM so Excel reads Korean as UTF-8
+  }
+  const out = [];
+  for (const r of result.rooms) {
+    out.push(`===== ${r.title} (${r.kind}, ${r.range.label}) =====`);
+    if (r.status !== "ok") out.push("(아직 수집하지 못한 방)");
+    let day = "";
+    for (const m of r.messages) {
+      const d = fmt2(m.sentAt).slice(0, 10);
+      if (d !== day) { day = d; out.push(`--- ${d} ---`); }
+      out.push(`[${fmt2(m.sentAt).slice(11)}] ${m.isMe ? "나" : m.author}: ${m.display}`);
+    }
+    out.push("");
+  }
+  return out.join("\n");
+}
+const fmt2 = (sec) => fmt(sec);
+function exportName(fmt){
+  const d = new Date();
+  return `kakao-export-${ymd(d).replace(/-/g, "")}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${FORMATS[fmt].ext}`;
+}
+$("#fmt").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  exportFormat = b.dataset.v;
+  $("#fmt").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+});
+$("#download").addEventListener("click", () => {
+  if (!state.result) return;
+  const blob = new Blob([exportText(exportFormat, state.result)], {type:FORMATS[exportFormat].mime + ";charset=utf-8"});
+  const a = Object.assign(document.createElement("a"), {href:URL.createObjectURL(blob), download:exportName(exportFormat)});
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $("#exportMsg").textContent = `${a.download} 내려받기를 시작했습니다.`;
+});
+$("#copy").addEventListener("click", async () => {
+  if (!state.result) return;
+  try { await navigator.clipboard.writeText(exportText(exportFormat, state.result)); $("#exportMsg").textContent = "클립보드에 복사했습니다."; }
+  catch (e) { $("#exportMsg").textContent = `복사하지 못했습니다: ${e.message}`; }
+});
+$("#saveLocal").hidden = !SERVER;
+$("#saveLocal").addEventListener("click", async () => {
+  if (!state.result) return;
+  $("#exportMsg").textContent = "PC에 저장하는 중…";
+  try {
+    const res = await api("/api/export", {method:"POST", body:JSON.stringify({format:exportFormat, content:exportText(exportFormat, state.result)})});
+    $("#exportMsg").textContent = res.path ? `저장했습니다: ${res.path}` : `저장하지 못했습니다: ${res.error}`;
+  } catch (e) { $("#exportMsg").textContent = `저장하지 못했습니다: ${e.message}`; }
+});
+go("pick");
+</script>
+</body>
+</html>

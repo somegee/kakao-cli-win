@@ -22,13 +22,33 @@ Windows KakaoTalk PC 로컬 DB 복호화/수집 도구와 React 웹 UI, 그리�
 
 기존 32비트 클라이언트(`KakaoTalk.exe`)도 그대로 동작합니다 — 두 경로를 모두 시도합니다.
 
-**아직 남은 것**
+**연락처(이름)**
 
-64비트 빌드는 연락처 DB가 `talkUser.sqlite`로 이름·스키마가 바뀌어, 수집 결과의 `contacts`
-(유저 이름) 표는 아직 채워지지 않습니다. 메시지의 보낸 사람 이름은 대화방 메타데이터에서
-그대로 채워지므로 조회·요약에는 지장이 없습니다.
+64비트 빌드는 연락처 DB가 `talkUser.sqlite`(`TalkUser` + `Profiles`)로 이름·스키마가 바뀌었습니다.
+`Profiles`에서 이름을 읽어 `contacts`, 메시지 `authorName`, 이름을 정하지 않은 방의 제목
+(`titleDisplayMembers`의 ID 목록 → 멤버 이름)을 채웁니다. 친구에게 내가 저장한 이름
+(`detail.friend_detail.friend_nickname`)을 먼저 쓰고, 없으면 상대가 정한 닉네임을 씁니다.
+나간 사람처럼 `Profiles`에 없는 사용자는 ID로 남습니다.
+
+**방 고르기 화면**
+
+- `python -m kwin v2view`: 방 목록 → 방 선택 → 방별 수집 기간 → 결과 JSON 화면을 `data/<user>/viewer.html`로 만듭니다(파일로 열기).
+- `python -m kwin v2serve`: 같은 화면을 `127.0.0.1` 서버로 엽니다. 아직 못 가져온 방은 카카오톡에서 그 방을 연 뒤
+  [열었어요, 가져오기]를 누르면 `v2recover` → `v2sync`를 돌려 바로 보여 줍니다. 실행할 때마다 만드는 비밀값이 주소에 붙고,
+  비밀값·Host·Origin이 맞지 않는 요청은 거절합니다. 쓸 때만 켜고 Ctrl+C로 끕니다.
+- 마지막 단계에서 JSON·CSV(엑셀)·텍스트로 내려받거나 복사할 수 있고, `v2serve`에서는 `data/<user>/exports/`에 저장도 됩니다.
+- 두 방식 모두 실제 대화가 들어가므로 화면·파일을 외부에 올리지 마세요.
+- 흐름 전체와 결과 형식, API는 예시 템플릿 [`examples/room-picker/`](examples/room-picker/)에 있습니다(가짜 데이터 `demo.html`).
 
 동작 확인: KakaoTalk `26.10.0.492` (KakaoTalkUI, x64).
+
+**최신 64비트 카카오톡이 필요합니다**
+
+- `%LOCALAPPDATA%\Programs\Kakao\KakaoTalk\bin\KakaoTalkUI.exe`로 실행되는 **최신 64비트 카카오톡**에 로그인한 상태여야 합니다.
+  수집은 이 프로세스의 메모리에서만 열쇠를 찾습니다(데이터 폴더가 `Kakao\Talk\users`이면 `KakaoTalkUI.exe`만 읽음).
+- 업데이트 직후에는 구버전(`C:\Program Files (x86)\Kakao\KakaoTalk\KakaoTalk.exe`)이 트레이에 남아 있을 수 있습니다.
+  구버전은 수집에 쓰이지 않으니 트레이 아이콘에서 종료해 두면 헷갈리지 않습니다.
+- 카카오톡이 잠금 상태면 열쇠가 거의 나오지 않습니다. 잠금을 풀고, 가져올 방의 창을 열어 두세요.
 
 ## 무엇을 할 수 있나
 

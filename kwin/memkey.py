@@ -46,6 +46,21 @@ class MEMORY_BASIC_INFORMATION(ctypes.Structure):
     ]
 
 
+def client_process_names(user_dir: str) -> tuple:
+    """Process name of the client that owns user_dir.
+
+    The 64-bit client keeps data under %LOCALAPPDATA%\\Kakao\\Talk\\users; the
+    old 32-bit client under ...\\Kakao\\KakaoTalk\\users. When both clients are
+    running (e.g. right after an update), scanning the other one only costs time.
+    """
+    norm = user_dir.replace("/", "\\").lower()
+    if "\\kakao\\talk\\users" in norm:
+        return ("KakaoTalkUI.exe",)
+    if "\\kakao\\kakaotalk\\users" in norm:
+        return ("KakaoTalk.exe",)
+    return ("KakaoTalk.exe", "KakaoTalkUI.exe")
+
+
 def find_pids(name=("KakaoTalk.exe", "KakaoTalkUI.exe")) -> List[int]:
     # Classic 32-bit client is KakaoTalk.exe; 2026 64-bit Qt client is
     # KakaoTalkUI.exe. Accept a single name or an iterable of names.

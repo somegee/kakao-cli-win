@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
+import struct
 from dataclasses import dataclass
-from typing import Iterable, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
@@ -154,11 +156,67 @@ def decrypt_bytes(data: bytes, key: bytes,
     return bytes(out)
 
 
+WAL_HEADER_SIZE = 32
+WAL_FRAME_HEADER_SIZE = 24
+
+
+def _read_bytes(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _committed_wal_frames(wal: bytes, page_size: int) -> List[Tuple[int, bytes, int]]:
+    """Return (pgno, encrypted page, db size after commit) for committed frames.
+
+    Frames whose salts differ from the WAL header belong to an older WAL
+    generation; frames after the last commit frame are an unfinished transaction.
+    """
+    if len(wal) < WAL_HEADER_SIZE:
+        return []
+    salts = wal[16:24]
+    frame_size = WAL_FRAME_HEADER_SIZE + page_size
+    frames: List[Tuple[int, bytes, int]] = []
+    committed = 0
+    off = WAL_HEADER_SIZE
+    while off + frame_size <= len(wal):
+        hdr = wal[off:off + WAL_FRAME_HEADER_SIZE]
+        if hdr[8:16] != salts:
+            break
+        pgno, db_size = struct.unpack(">II", hdr[:8])
+        frames.append((pgno, wal[off + WAL_FRAME_HEADER_SIZE:off + frame_size], db_size))
+        if db_size:
+            committed = len(frames)
+        off += frame_size
+    return frames[:committed]
+
+
+def _apply_wal(dec: bytes, wal: bytes, key: bytes, reserve: int,
+               page_size: int) -> bytes:
+    """Replay committed WAL frames (each page encrypted like the main DB) onto dec."""
+    frames = _committed_wal_frames(wal, page_size)
+    if not frames:
+        return dec
+    out = bytearray(dec)
+    for pgno, page, _ in frames:
+        start = (pgno - 1) * page_size
+        if len(out) < start:
+            out += b"\x00" * (start - len(out))
+        out[start:start + page_size] = decrypt_page(page, key, pgno, reserve, page_size)
+    final_pages = frames[-1][2]
+    return bytes(out[:final_pages * page_size])
+
+
 def decrypt_file(src: str, dst: str, key: bytes,
                  reserve: int = RESERVE_SHA512,
                  page_size: int = PAGE_SIZE) -> bool:
-    data = open(src, "rb").read()
-    dec = decrypt_bytes(data, key, reserve, page_size)
+    """Decrypt src to dst, including committed changes still in src-wal."""
+    dec = decrypt_bytes(_read_bytes(src), key, reserve, page_size)
+    wal_path = src + "-wal"
+    if os.path.exists(wal_path):
+        dec = _apply_wal(dec, _read_bytes(wal_path), key, reserve, page_size)
+    for side in ("-wal", "-shm"):
+        if os.path.exists(dst + side):
+            os.remove(dst + side)
     with open(dst, "wb") as f:
         f.write(dec)
     return dec[:16] == SQLITE_MAGIC
