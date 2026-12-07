@@ -1,48 +1,85 @@
-# kakao-cli-windows
+# kakao-cli-win (64비트 카카오톡 지원 포크)
 
-Windows KakaoTalk PC 로컬 DB 복호화/수집 도구와 React 웹 UI, 그리고 로컬 API 서버입니다.
+Windows PC 카카오톡의 로컬 대화 DB를 복호화해서, 내 PC 안에서 대화방·메시지를 조회하고 내보내는 도구입니다.
+[is-theo/kakao-cli-win](https://github.com/is-theo/kakao-cli-win)(MIT)의 포크로, 2026년 64비트 카카오톡(`KakaoTalkUI.exe`)에서 동작하도록 고쳤습니다.
 
-이 프로젝트는 사용자의 PC 안에서만 동작합니다. KakaoTalk 데이터를 외부 서버로 업로드하지 않고, 복구된 키와 복호화 결과도 프로젝트 내부 `data/` 폴더에만 저장합니다.
+모든 작업은 사용자의 PC 안에서만 이뤄집니다. 대화를 외부 서버로 보내지 않고, 복구한 열쇠와 복호화 결과는 `data/` 폴더(git 제외)에만 저장합니다.
+본인이 소유하거나 접근 권한이 있는 데이터에만 쓰세요(아래 「이용 안내」).
 
-## 이 포크 (Windows 64비트 / KakaoTalkUI 지원)
+## 빠른 시작
 
-이 저장소는 [is-theo/kakao-cli-win](https://github.com/is-theo/kakao-cli-win)의 포크입니다 (MIT).
+### 1. 준비
 
-2026년 카카오톡 PC가 64비트 Qt 클라이언트(`KakaoTalkUI.exe`)로 바뀌면서 데이터 경로와
-메모리 구조가 달라졌고, 32비트 기준이던 원본의 메모리 키 추출이 더 이상 키를 찾지 못했습니다.
-이 포크는 그 부분을 64비트 클라이언트에 맞게 고칩니다.
+- Windows 10/11
+- **최신 64비트 카카오톡**에 로그인하고 **잠금을 풀어 둔** 상태
+- Python 3.10 이상
 
-**바뀐 점**
+### 2. 설치
 
-- `KakaoTalkUI.exe` 프로세스 인식 — `kwin/memkey.py`
-- 새 데이터 경로 `%LOCALAPPDATA%\Kakao\Talk\users` 자동 탐색 — `kwin/deviceinfo.py`
-- 64비트 포인터 기준 SQLCipher raw key 추출 — `kwin/cli.py`
-  - 원인: 64비트 빌드는 포인터가 8바이트인데 원본은 4바이트로 읽어 키 포인터가 깨졌습니다.
-  - 경로: `codec_ctx +96 / +104` (read/write cipher_ctx) → `cipher_ctx +8` (32바이트 키 포인터)
+```powershell
+git clone https://github.com/somegee/kakao-cli-win.git
+cd kakao-cli-win
+python -m venv .venv
+.venv\Scripts\pip install cryptography
+```
 
-기존 32비트 클라이언트(`KakaoTalk.exe`)도 그대로 동작합니다 — 두 경로를 모두 시도합니다.
+이후 명령은 이 폴더에서 `.venv\Scripts\python`으로 실행합니다(아래 예시는 `python`으로 줄여 씀).
 
-**연락처(이름)**
+### 3. 쓰는 법
 
-64비트 빌드는 연락처 DB가 `talkUser.sqlite`(`TalkUser` + `Profiles`)로 이름·스키마가 바뀌었습니다.
-`Profiles`에서 이름을 읽어 `contacts`, 메시지 `authorName`, 이름을 정하지 않은 방의 제목
-(`titleDisplayMembers`의 ID 목록 → 멤버 이름)을 채웁니다. 친구에게 내가 저장한 이름
-(`detail.friend_detail.friend_nickname`)을 먼저 쓰고, 없으면 상대가 정한 닉네임을 씁니다.
-나간 사람처럼 `Profiles`에 없는 사용자는 ID로 남습니다.
+**A. 화면으로 (추천)** - 방 고르기 → 수집 → 기간·대화 확인 → 결과 내보내기
 
-**방 고르기 화면**
+```powershell
+python -m kwin v2serve
+```
 
-- `python -m kwin v2view`: 방 목록 → 방 선택 → 방별 수집 기간 → 결과 JSON 화면을 `data/<user>/viewer.html`로 만듭니다(파일로 열기).
-- `python -m kwin v2serve`: 같은 화면을 `127.0.0.1` 서버로 엽니다. 아직 못 가져온 방은 카카오톡에서 그 방을 연 뒤
-  [열었어요, 가져오기]를 누르면 `v2recover` → `v2sync`를 돌려 바로 보여 줍니다. 실행할 때마다 만드는 비밀값이 주소에 붙고,
-  비밀값·Host·Origin이 맞지 않는 요청은 거절합니다. 쓸 때만 켜고 Ctrl+C로 끕니다.
-- 마지막 단계에서 JSON·CSV(엑셀)·텍스트로 내려받거나 복사할 수 있고, `v2serve`에서는 `data/<user>/exports/`에 저장도 됩니다.
-- 두 방식 모두 실제 대화가 들어가므로 화면·파일을 외부에 올리지 마세요.
-- 흐름 전체와 결과 형식, API는 예시 템플릿 [`examples/room-picker/`](examples/room-picker/)에 있습니다(가짜 데이터 `demo.html`).
+브라우저가 `http://127.0.0.1:<포트>/?t=<비밀값>`으로 열립니다. 방을 고르고 [수집 단계로]를 누른 뒤,
+카카오톡에서 그 방 창을 열면 자동으로 수집합니다. 끝나면 대화 기간을 고르고 JSON·CSV·텍스트로 내보냅니다. Ctrl+C로 끕니다.
 
-동작 확인: KakaoTalk `26.10.0.492` (KakaoTalkUI, x64).
+**B. 파일로 보기** - 이미 수집한 방만 볼 때
 
-**최신 64비트 카카오톡이 필요합니다**
+```powershell
+python -m kwin v2view      # data\output\<user>\viewer.html 생성
+```
+
+**C. 명령으로만**
+
+```powershell
+python -m kwin v2recover   # 열어 둔 방의 DB 열쇠를 메모리에서 찾기(쌓임)
+python -m kwin v2sync      # 복호화 + messages_v2.sqlite로 통합
+python -m kwin v2rooms     # 방 목록
+python -m kwin v2chat 3    # 3번 방(또는 chatId) 대화
+```
+
+가짜 데이터로 화면 흐름만 먼저 보려면 [`examples/room-picker/demo.html`](examples/room-picker/)을 여세요.
+
+## 명령 한눈에
+
+| 명령 | 하는 일 |
+|---|---|
+| `v2serve` | 방 고르기·수집·기간·내보내기 화면을 127.0.0.1 서버로 열기(비밀값 필요) |
+| `v2view` | 같은 화면을 HTML 파일로 만들기(수집 단계 없음) |
+| `v2recover` | 카카오톡 메모리에서 DB 열쇠 찾기. `--max-region-mb`로 읽기 한도 조절 |
+| `v2sync` | `v2decrypt` + `v2collect`: 복호화하고 하나의 DB로 통합 |
+| `v2all` | `v2recover` + `v2sync` 한 번에 |
+| `v2status` | 사용자 폴더·열쇠·DB 상태 확인 |
+| `v2rooms` / `v2chat` / `v2members` / `v2recent` | 방 목록 / 대화 / 참여자 / 최근 대화 |
+
+명령마다 `-h`로 옵션을 볼 수 있습니다. 옛 32비트 클라이언트용 명령(`recover`, `decrypt`, `collect` 등)도 남아 있습니다.
+
+## 결과물 위치
+
+```text
+data\output\v2_keys.json                      # 찾은 열쇠(누적)
+data\output\<user>\v2_decrypted\*.sqlite     # 복호화한 원본 DB
+data\output\<user>\messages_v2.sqlite        # 통합 DB: messages, rooms, room_members, contacts
+data\output\<user>\viewer.html               # v2view 결과
+data\output\<user>\exports\                  # v2serve에서 [PC에 저장]한 파일
+```
+
+출력 폴더는 환경변수 `KAKAO_WIN_OUT`으로 바꿀 수 있습니다. 이 폴더들은 실제 대화와 열쇠가 들어 있으니 외부에 올리지 마세요.
+
+## 필요한 카카오톡 버전
 
 - `%LOCALAPPDATA%\Programs\Kakao\KakaoTalk\bin\KakaoTalkUI.exe`로 실행되는 **최신 64비트 카카오톡**에 로그인한 상태여야 합니다.
   수집은 이 프로세스의 메모리에서만 열쇠를 찾습니다(데이터 폴더가 `Kakao\Talk\users`이면 `KakaoTalkUI.exe`만 읽음).
@@ -50,7 +87,9 @@ Windows KakaoTalk PC 로컬 DB 복호화/수집 도구와 React 웹 UI, 그리�
   구버전은 수집에 쓰이지 않으니 트레이 아이콘에서 종료해 두면 헷갈리지 않습니다.
 - 카카오톡이 잠금 상태면 열쇠가 거의 나오지 않습니다. 잠금을 풀고, 가져올 방의 창을 열어 두세요.
 
-**수집 한계**
+동작 확인: KakaoTalk `26.10.0.492` (KakaoTalkUI, x64).
+
+## 수집 한계
 
 - 열쇠는 **지금 카카오톡이 열어 둔 방**의 것만 메모리에 있습니다. 방 창을 열어야 그 방을 가져올 수 있습니다(열쇠는 쌓이므로 한 번 가져온 방은 다시 열 필요 없음).
 - 오픈 1:1은 「오픈프로필」 창만으로는 안 되고, 그 안에서 대화를 눌러 **1:1 채팅 창**을 열어야 합니다.
@@ -69,7 +108,44 @@ Windows KakaoTalk PC 로컬 DB 복호화/수집 도구와 React 웹 UI, 그리�
 - 가져올 수 있는 대화는 **PC 카카오톡에 내려받아진 범위**까지입니다. 폰에만 있고 PC에 없는 옛 대화는 나오지 않습니다.
 - 수집 화면의 창 감지는 창 제목으로 방을 찾으므로, **이름이 같은 방 두 개**는 구별하지 못합니다. 이름 없는 단톡방은 카카오톡 창 제목과 표기가 달라 못 찾을 수 있으니 [그래도 수집]을 쓰세요.
 
-## 무엇을 할 수 있나
+## 이 포크에서 바뀐 점
+
+- `KakaoTalkUI.exe` 프로세스 인식 — `kwin/memkey.py`
+- 새 데이터 경로 `%LOCALAPPDATA%\Kakao\Talk\users` 자동 탐색 — `kwin/deviceinfo.py`
+- 64비트 포인터 기준 SQLCipher raw key 추출 — `kwin/cli.py`
+  - 원인: 64비트 빌드는 포인터가 8바이트인데 원본은 4바이트로 읽어 키 포인터가 깨졌습니다.
+  - 경로: `codec_ctx +96 / +104` (read/write cipher_ctx) → `cipher_ctx +8` (32바이트 키 포인터)
+
+- WAL(`*.edb-wal`)에 남은 최근 변경까지 복호화 — `kwin/sqlcipher_v4.py`
+- 데이터 폴더에 맞는 클라이언트 프로세스만 읽기, 메모리 영역 읽기 한도 128MB → 1024MB — `kwin/cli.py`, `kwin/memkey.py`
+
+기존 32비트 클라이언트(`KakaoTalk.exe`)용 경로도 남아 있습니다(데이터 폴더가 `Kakao\KakaoTalk\users`이면 그쪽을 읽음).
+
+### 연락처·방 이름
+
+64비트 빌드는 연락처 DB가 `talkUser.sqlite`(`TalkUser` + `Profiles`)로 이름·스키마가 바뀌었습니다.
+`Profiles`에서 이름을 읽어 `contacts`, 메시지 `authorName`, 이름을 정하지 않은 방의 제목
+(`titleDisplayMembers`의 ID 목록 → 멤버 이름)을 채웁니다. 친구에게 내가 저장한 이름
+(`detail.friend_detail.friend_nickname`)을 먼저 쓰고, 없으면 상대가 정한 닉네임을 씁니다.
+나간 사람처럼 `Profiles`에 없는 사용자는 ID로 남습니다.
+
+### 방 고르기 화면
+
+- `python -m kwin v2view`: 방 목록 → 방 선택 → 방별 수집 기간 → 결과 JSON 화면을 `data/<user>/viewer.html`로 만듭니다(파일로 열기).
+- `python -m kwin v2serve`: 같은 화면을 `127.0.0.1` 서버로 열고 **수집 단계**를 더합니다. 고른 방마다 카카오톡 창이 열렸는지
+  실시간으로 보여 주고(창 제목으로 확인), 열린 방은 한 번의 `v2recover` → `v2sync`로 묶어 자동 수집합니다. 수집 중 누른 재시도는
+  대기열에 들어가고, 열쇠를 못 찾으면 15초 뒤 2번까지 자동으로 다시 찾습니다. 실행할 때마다 만드는 비밀값이 주소에 붙고,
+  비밀값·Host·Origin이 맞지 않는 요청은 거절합니다. 쓸 때만 켜고 Ctrl+C로 끕니다.
+- 마지막 단계에서 JSON·CSV(엑셀)·텍스트로 내려받거나 복사할 수 있고, `v2serve`에서는 `data/<user>/exports/`에 저장도 됩니다.
+- 두 방식 모두 실제 대화가 들어가므로 화면·파일을 외부에 올리지 마세요.
+- 흐름 전체와 결과 형식, API는 예시 템플릿 [`examples/room-picker/`](examples/room-picker/)에 있습니다(가짜 데이터 `demo.html`).
+
+## 원본 웹 UI와 로컬 API (`backend/server.py`)
+
+> ⚠️ 원본 저장소의 웹 UI·API 서버입니다. **인증이 없어서** 같은 PC의 다른 프로그램이나 웹페이지가 대화 조회·열쇠 추출을 호출할 수 있습니다.
+> 이 포크에서는 위의 `v2serve`(비밀값·Host·Origin 검사)를 쓰기를 권합니다. 아래는 원본 설명을 그대로 둔 것입니다.
+
+### 무엇을 할 수 있나
 
 ```text
 KakaoTalk PC 로그인
@@ -84,12 +160,12 @@ KakaoTalk PC 로그인
 
 즉, “본인 PC의 KakaoTalk 대화 데이터를 로컬 API처럼 쓰는 도구”입니다.
 
-## 처음 실행
+### 처음 실행
 
 공유받은 사람은 아래 순서대로 실행합니다.
 
 ```powershell
-cd kakao-cli-windows-share
+cd kakao-cli-win
 cd web
 npm.cmd install
 npm.cmd run build
@@ -105,7 +181,7 @@ http://127.0.0.1:8780/
 
 PowerShell에서 `npm` 실행이 막히면 `npm.cmd`를 사용하세요.
 
-## 처음 사용자 흐름
+### 처음 사용자 흐름
 
 처음에는 아직 `v2_keys.json`과 `messages_v2.sqlite`가 없으므로 대화방 목록이 비어 있는 것이 정상입니다.
 
@@ -128,9 +204,9 @@ data\output\v2_keys.json
 data\output\<user-folder>\messages_v2.sqlite
 ```
 
-## 버튼 구분
+### 버튼 구분
 
-### 키 찾기 + 최신화
+#### 키 찾기 + 최신화
 
 처음 실행하거나 새 대화방의 DB 키가 없을 때 사용합니다.
 
@@ -139,7 +215,7 @@ python -m kwin v2recover
 python -m kwin v2sync
 ```
 
-### 대화 최신화
+#### 대화 최신화
 
 이미 복구된 키가 있을 때 빠르게 다시 수집합니다.
 
@@ -149,7 +225,7 @@ python -m kwin v2sync
 
 키가 없는 완전 초기 상태에서는 `대화 최신화`만으로는 실패할 수 있습니다. 그럴 때는 `키 찾기 + 최신화`를 먼저 사용하세요.
 
-## 로컬 API 빠른 시작
+### 로컬 API 빠른 시작
 
 기본 주소:
 
@@ -229,7 +305,7 @@ PowerShell 환경에서 `Invoke-WebRequest`가 이상하게 동작하면 `curl.e
 curl.exe -L "http://127.0.0.1:8780/api/rooms/123456789/export?format=csv&date=2026-07-26" -o messages.csv
 ```
 
-## API 목록
+### API 목록
 
 | Method | Path | 기능 |
 |---|---|---|
@@ -248,7 +324,7 @@ curl.exe -L "http://127.0.0.1:8780/api/rooms/123456789/export?format=csv&date=20
 | `GET` | `/api/style` | 요약 스타일 조회 |
 | `POST` | `/api/style` | 요약 스타일 저장 |
 
-## LLM/자동화에서 쓰는 흐름
+### LLM/자동화에서 쓰는 흐름
 
 로컬 LLM, Codex, Python 스크립트, n8n, Dify 같은 도구에서는 다음처럼 쓰면 됩니다.
 
@@ -290,10 +366,10 @@ messages = requests.get(
 print(room["title"], len(messages))
 ```
 
-## 프로젝트 구조
+### 프로젝트 구조
 
 ```text
-kakao-cli-windows-share/
+kakao-cli-win/
   kwin/                  # CLI, 메모리 키 복구, 복호화, 수집 로직
   backend/server.py      # localhost API 서버 + React 빌드 서빙
   web/                   # React + Vite UI
@@ -304,12 +380,12 @@ kakao-cli-windows-share/
   reset-first-run.ps1
 ```
 
-## 처음 상태로 테스트하기
+### 처음 상태로 테스트하기
 
 현재 복구된 키와 결과물을 백업한 뒤, 처음 설치한 사람처럼 다시 테스트하려면:
 
 ```powershell
-cd kakao-cli-windows-share
+cd kakao-cli-win
 .\reset-first-run.ps1
 python backend\server.py --port 8780
 ```
@@ -333,6 +409,8 @@ python -m kwin v2recover
 python -m kwin v2decrypt
 python -m kwin v2collect
 python -m kwin v2sync
+python -m kwin v2view
+python -m kwin v2serve
 ```
 
 ## 중요한 동작
@@ -345,7 +423,9 @@ python -m kwin v2sync
 
 ## 오픈채팅 멤버 이름 관련
 
-오픈채팅 멤버 이름은 KakaoTalk PC가 로컬 메타데이터에 캐시한 경우에만 매핑됩니다. `chatMembers`에는 있는데 `TalkUserDB.sqlite` 등에 닉네임이 없으면 오프라인 DB 리더가 임의로 이름을 만들어낼 수 없습니다.
+64비트 클라이언트는 `talkUser.sqlite`의 `Profiles`에 오픈채팅 프로필(방별 닉네임)을 캐시합니다. 여기에 없는 멤버(나간 사람 등)는
+오프라인 DB만으로는 이름을 알 수 없어 ID로 남습니다. 오픈 1:1 방은 상대의 오픈채팅 닉네임으로 이름을 짓고, 어느 오픈프로필로 온 대화인지
+`rooms.openLinkName`에 남깁니다.
 
 ## GitHub 공유/커밋 전 주의
 
@@ -363,7 +443,7 @@ node_modules/
 web/dist/
 ```
 
-공유하거나 커밋할 때는 `kakao-cli-windows-share` 폴더에서 개인 데이터와 빌드 산출물을 제거한 clean 상태로 만들어야 합니다.
+공유하거나 커밋할 때는 저장소 폴더에서 개인 데이터와 빌드 산출물을 제거한 clean 상태로 만들어야 합니다.
 
 `.gitignore`에 기본 반영되어 있습니다.
 
