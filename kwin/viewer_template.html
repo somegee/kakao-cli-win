@@ -241,6 +241,9 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())
 const fmt = (sec) => { if (!sec) return "-"; const d = new Date(sec * 1000);
   return `${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const iso = (sec) => sec ? new Date(sec * 1000).toISOString() : null;
+// Open 1:1 rooms are named after the other person; say which open profile they came through.
+const viaNote = (r) => r.type === "OD" && r.via ? `오픈프로필 「${r.via}」로 온 1:1` : "";
+const titleCell = (r) => `<div class="title" title="${esc(r.title)}">${esc(r.title)}</div>${viaNote(r) ? `<span class="why">${esc(viaNote(r))}</span>` : ""}`;
 const kindOf = (r) => KIND[r.type] || ["etc", r.type || "기타"];
 const roomById = new Map(DATA.rooms.map((r) => [r.chatId, r]));
 const msgCache = new Map();
@@ -334,7 +337,7 @@ function renderRows(){
       <td><input type="checkbox" ${on ? "checked" : ""} aria-label="${esc(r.title)} 선택"></td>
       <td class="time">${fmt(r.lastAt)}</td>
       <td class="kind">${kindOf(r)[1]}</td>
-      <td><div class="title" title="${esc(r.title)}">${esc(r.title)}</div></td>
+      <td>${titleCell(r)}</td>
       <td class="num">${r.members}</td>
       <td class="num">${r.recovered ? `<span class="ok">${r.recovered.toLocaleString()}</span>` : "-"}</td></tr>`;
   }).join("") : `<tr><td colspan="6" class="empty">조건에 맞는 방이 없습니다. 기간을 늘리거나 검색어를 지워 보세요.</td></tr>`;
@@ -359,6 +362,8 @@ function roomStatus(r){
     return ["ready", "창 열림 · 수집 대기", col.auto ? "곧 자동으로 수집합니다" : "[열린 방 지금 수집]을 눌러 주세요"];
   }
   if (col.failed[r.chatId]) return ["fail", "못 가져옴", col.failed[r.chatId]];
+  if (r.type === "OD" && r.via)
+    return ["wait", "창을 켜 주세요", `카카오톡에서 오픈프로필 「${r.via}」을 열고, 목록에서 「${r.title}」 대화를 눌러 1:1 창을 열어 주세요. 오픈프로필 창만으로는 수집되지 않아요`];
   return ["wait", "창을 켜 주세요", "지금은 카카오톡에서 이 방 창이 꺼져 있는 것으로 확인돼요"];
 }
 function overallLine(){
@@ -375,7 +380,7 @@ function renderCollect(){
     const action = cls === "wait" ? `<button class="btn sm" data-force="${r.chatId}" title="방 이름이 카톡 창 제목과 달라 못 찾는 경우">그래도 수집</button>`
       : cls === "fail" ? `<button class="btn sm" data-force="${r.chatId}">다시 시도</button>`
       : cls === "queued" ? `<button class="btn sm" data-unqueue="${r.chatId}">대기 취소</button>` : "";
-    return `<tr><td><div class="title">${esc(r.title)}</div></td><td class="kind">${kindOf(r)[1]}</td>
+    return `<tr><td>${titleCell(r)}</td><td class="kind">${kindOf(r)[1]}</td>
       <td><span class="chip ${cls}">${label}</span>${why ? `<span class="why">${esc(why)}</span>` : ""}</td>
       <td class="num">${r.recovered ? r.recovered.toLocaleString() : "-"}</td><td>${action}</td></tr>`;
   }).join("");
@@ -497,7 +502,7 @@ function renderReader(){
   $("#picked").innerHTML = rooms.map((r) => {
     const sub = r.recovered ? `${labelOf(rangeOf(r.chatId))} · ${DATA.messages[r.chatId] ? inRange(r.chatId).length.toLocaleString() + "개" : "불러오기 전"}`
       : "메시지 없음 (수집 필요)";
-    return `<button data-id="${r.chatId}" aria-current="${r.chatId === state.current}">${esc(r.title)}<small>${sub}</small></button>`;
+    return `<button data-id="${r.chatId}" aria-current="${r.chatId === state.current}">${esc(r.title)}<small>${viaNote(r) ? esc(viaNote(r)) + " · " : ""}${sub}</small></button>`;
   }).join("");
   renderChat(roomById.get(state.current));
 }

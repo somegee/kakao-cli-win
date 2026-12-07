@@ -322,6 +322,8 @@ def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict
                 "directChatMemberId": direct_id,
                 "lastUpdatedAt": _to_int(d.get(c_updated)) if c_updated else None,
                 "lastChatMessage": _decode_text(d.get(c_last_msg)) if c_last_msg else None,
+                # open chats: the open chat / open profile the room belongs to
+                "openLinkName": link_names.get(link_id),
             }
     finally:
         con.close()
@@ -444,20 +446,22 @@ def write_metadata(out_sqlite: str, contacts: Dict[int, str],
             useCustomChatRoomTitle INTEGER,
             directChatMemberId INTEGER,
             lastUpdatedAt INTEGER,
-            lastChatMessage TEXT
+            lastChatMessage TEXT,
+            openLinkName TEXT
         )""")
         out.executemany(
             """INSERT OR REPLACE INTO rooms(
                 chatId, title, titleSource, type, activeMembersCount,
                 useCustomChatRoomTitle, directChatMemberId, lastUpdatedAt,
-                lastChatMessage
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                lastChatMessage, openLinkName
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
                 (
                     r.get("chatId"), r.get("title"), r.get("titleSource"),
                     r.get("type"), r.get("activeMembersCount"),
                     r.get("useCustomChatRoomTitle"), r.get("directChatMemberId"),
                     r.get("lastUpdatedAt"), r.get("lastChatMessage"),
+                    r.get("openLinkName"),
                 )
                 for _chat_id, r in sorted(rooms.items())
             ],

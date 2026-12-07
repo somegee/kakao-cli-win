@@ -32,15 +32,17 @@ def _find_me(dec_dir: str) -> Optional[int]:
 
 
 def _rooms(con: sqlite3.Connection) -> List[Dict[str, Any]]:
+    cols = {r[1] for r in con.execute("PRAGMA table_info(rooms)")}
+    via = "r.openLinkName" if "openLinkName" in cols else "NULL"  # older outputs
     rows = con.execute(
-        "SELECT r.chatId, r.title, r.type, r.activeMembersCount, r.lastUpdatedAt, "
-        "(SELECT count(*) FROM messages m WHERE m.chatId = r.chatId) "
+        f"SELECT r.chatId, r.title, r.type, r.activeMembersCount, r.lastUpdatedAt, "
+        f"(SELECT count(*) FROM messages m WHERE m.chatId = r.chatId), {via} "
         "FROM rooms r ORDER BY r.lastUpdatedAt DESC"
     )
     return [
         {"chatId": str(c), "title": t or f"chatId:{c}", "type": ty or "",
-         "members": n or 0, "lastAt": lu or 0, "recovered": cnt}
-        for c, t, ty, n, lu, cnt in rows
+         "members": n or 0, "lastAt": lu or 0, "recovered": cnt, "via": v}
+        for c, t, ty, n, lu, cnt, v in rows
     ]
 
 
