@@ -487,6 +487,11 @@ def _candidate_v2_keys_from_codecs(regions, codecs):
     return keys
 
 
+# The 64-bit client keeps SQLCipher cipher contexts on a heap region that grows
+# past 128 MB once large rooms are loaded; skipping it silently loses keys.
+V2_MAX_REGION_MB = 1024
+
+
 def cmd_v2recover(args):
     """Recover SQLCipher raw keys currently loaded in KakaoTalk memory."""
     from . import memkey, sqlcipher_v4
@@ -1212,7 +1217,7 @@ def main(argv=None):
             sp.add_argument("--max-region-mb", type=int, default=128)
             sp.add_argument("--step", type=int, default=4)
         if name == "v2recover":
-            sp.add_argument("--max-region-mb", type=int, default=128)
+            sp.add_argument("--max-region-mb", type=int, default=V2_MAX_REGION_MB)
             sp.add_argument("--output", default=None)
             sp.add_argument("--fresh", action="store_true",
                             help="do not merge with existing v2_keys.json")
@@ -1252,7 +1257,7 @@ def main(argv=None):
             sp.add_argument("--limit", type=int, default=200)
             sp.add_argument("--list-limit", type=int, default=200)
         if name == "v2all":
-            sp.add_argument("--max-region-mb", type=int, default=128)
+            sp.add_argument("--max-region-mb", type=int, default=V2_MAX_REGION_MB)
             sp.add_argument("--output", default=None)
             sp.add_argument("--keys", default=None)
             sp.add_argument("--fresh", action="store_true",
