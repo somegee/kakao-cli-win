@@ -22,6 +22,9 @@ except ImportError:  # pragma: no cover - allows import on non-Windows for tooli
 
 KAKAO_ROOT = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Kakao", "KakaoTalk")
 USERS_DIR = os.path.join(KAKAO_ROOT, "users")
+# The 2026 Qt client (KakaoTalkUI.exe) stores its data under ...\Kakao\Talk.
+NEW_ROOT = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Kakao", "Talk")
+USERS_DIRS = [USERS_DIR, os.path.join(NEW_ROOT, "users")]
 DEVICEINFO_KEY = r"Software\Kakao\KakaoTalk\DeviceInfo"
 
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -97,13 +100,14 @@ def _read_login_list():
 
 def list_user_dirs() -> List[str]:
     """Return absolute paths of the 40-hex-char user data directories."""
-    if not os.path.isdir(USERS_DIR):
-        return []
     dirs = []
-    for name in os.listdir(USERS_DIR):
-        base = name.split("_")[0]
-        if _HEX40.match(base) and os.path.isdir(os.path.join(USERS_DIR, name)):
-            dirs.append(os.path.join(USERS_DIR, name))
+    for users_dir in USERS_DIRS:
+        if not os.path.isdir(users_dir):
+            continue
+        for name in os.listdir(users_dir):
+            base = name.split("_")[0]
+            if _HEX40.match(base) and os.path.isdir(os.path.join(users_dir, name)):
+                dirs.append(os.path.join(users_dir, name))
     # Prefer the ones that actually carry a chat_data folder, largest first.
     dirs.sort(key=lambda d: (os.path.isdir(os.path.join(d, "chat_data")),
                              _dir_size(os.path.join(d, "chat_data"))), reverse=True)

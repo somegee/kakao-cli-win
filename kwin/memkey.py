@@ -46,7 +46,10 @@ class MEMORY_BASIC_INFORMATION(ctypes.Structure):
     ]
 
 
-def find_pids(name: str = "KakaoTalk.exe") -> List[int]:
+def find_pids(name=("KakaoTalk.exe", "KakaoTalkUI.exe")) -> List[int]:
+    # Classic 32-bit client is KakaoTalk.exe; 2026 64-bit Qt client is
+    # KakaoTalkUI.exe. Accept a single name or an iterable of names.
+    names = (name,) if isinstance(name, str) else tuple(name)
     arr = (wt.DWORD * 4096)()
     need = wt.DWORD()
     psapi.EnumProcesses(ctypes.byref(arr), ctypes.sizeof(arr), ctypes.byref(need))
@@ -63,7 +66,7 @@ def find_pids(name: str = "KakaoTalk.exe") -> List[int]:
         buf = ctypes.create_unicode_buffer(260)
         size = wt.DWORD(260)
         if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            if buf.value.lower().endswith(name.lower()):
+            if any(buf.value.lower().endswith(n.lower()) for n in names):
                 out.append(pid)
         k32.CloseHandle(h)
     return out

@@ -452,6 +452,38 @@ def _candidate_v2_keys_from_codecs(regions, codecs):
                     "ptr": ptr,
                     "key": key,
                 })
+    # 64-bit client (KakaoTalkUI.exe) uses 8-byte pointers, so the codec_ctx
+    # read/write cipher_ctx pointers sit at +96 / +104 and each cipher_ctx holds
+    # its 32-byte raw-key pointer at +8. On 32-bit builds these reads just miss
+    # or fail the page oracle later, so running both paths is safe.
+    for ctx_addr, _vals in codecs:
+        for o1, which in ((96, "read64"), (104, "write64")):
+            pb = _read_from_regions(regions, ctx_addr + o1, 8)
+            if not pb:
+                continue
+            cctx = int.from_bytes(pb, "little")
+            if cctx < 0x10000 or cctx > 0x7FFFFFFFFFFF:
+                continue
+            kpb = _read_from_regions(regions, cctx + 8, 8)
+            if not kpb:
+                continue
+            kptr = int.from_bytes(kpb, "little")
+            if kptr < 0x10000 or kptr > 0x7FFFFFFFFFFF:
+                continue
+            key = _read_from_regions(regions, kptr, 32)
+            if not key or len(key) != 32 or key == b"\x00" * 32:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            keys.append({
+                "codec": ctx_addr,
+                "cipher_ctx": cctx,
+                "which": which,
+                "field": -1,
+                "ptr": kptr,
+                "key": key,
+            })
     return keys
 
 

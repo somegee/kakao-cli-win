@@ -4,6 +4,32 @@ Windows KakaoTalk PC 로컬 DB 복호화/수집 도구와 React 웹 UI, 그리�
 
 이 프로젝트는 사용자의 PC 안에서만 동작합니다. KakaoTalk 데이터를 외부 서버로 업로드하지 않고, 복구된 키와 복호화 결과도 프로젝트 내부 `data/` 폴더에만 저장합니다.
 
+## 이 포크 (Windows 64비트 / KakaoTalkUI 지원)
+
+이 저장소는 [is-theo/kakao-cli-win](https://github.com/is-theo/kakao-cli-win)의 포크입니다 (MIT).
+
+2026년 카카오톡 PC가 64비트 Qt 클라이언트(`KakaoTalkUI.exe`)로 바뀌면서 데이터 경로와
+메모리 구조가 달라졌고, 32비트 기준이던 원본의 메모리 키 추출이 더 이상 키를 찾지 못했습니다.
+이 포크는 그 부분을 64비트 클라이언트에 맞게 고칩니다.
+
+**바뀐 점**
+
+- `KakaoTalkUI.exe` 프로세스 인식 — `kwin/memkey.py`
+- 새 데이터 경로 `%LOCALAPPDATA%\Kakao\Talk\users` 자동 탐색 — `kwin/deviceinfo.py`
+- 64비트 포인터 기준 SQLCipher raw key 추출 — `kwin/cli.py`
+  - 원인: 64비트 빌드는 포인터가 8바이트인데 원본은 4바이트로 읽어 키 포인터가 깨졌습니다.
+  - 경로: `codec_ctx +96 / +104` (read/write cipher_ctx) → `cipher_ctx +8` (32바이트 키 포인터)
+
+기존 32비트 클라이언트(`KakaoTalk.exe`)도 그대로 동작합니다 — 두 경로를 모두 시도합니다.
+
+**아직 남은 것**
+
+64비트 빌드는 연락처 DB가 `talkUser.sqlite`로 이름·스키마가 바뀌어, 수집 결과의 `contacts`
+(유저 이름) 표는 아직 채워지지 않습니다. 메시지의 보낸 사람 이름은 대화방 메타데이터에서
+그대로 채워지므로 조회·요약에는 지장이 없습니다.
+
+동작 확인: KakaoTalk `26.10.0.492` (KakaoTalkUI, x64).
+
 ## 무엇을 할 수 있나
 
 ```text
