@@ -11,7 +11,9 @@ import json
 import os
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+ME_TALKUSER_TYPE = -10  # TalkUser.type of the logged-in account (64-bit client)
 
 
 def _decode_text(value: Any) -> Any:
@@ -198,6 +200,36 @@ def _load_openlink_names(openlink_sqlite: str) -> Dict[int, str]:
         con.close()
 
 
+def _load_open_identity(talkuser_sqlite: str) -> Tuple[Optional[int], Dict[Tuple[int, int], str]]:
+    """(my userId, {(userId, linkId): open-chat nickname}) from talkUser.sqlite."""
+    if not os.path.exists(talkuser_sqlite):
+        return None, {}
+    con = sqlite3.connect(talkuser_sqlite)
+    con.text_factory = bytes
+    try:
+        if not _cols(con, "Profiles"):
+            return None, {}
+        row = con.execute("SELECT userId FROM TalkUser WHERE type = ?", (ME_TALKUSER_TYPE,)).fetchone() \
+            if _cols(con, "TalkUser") else None
+        names: Dict[Tuple[int, int], str] = {}
+        for uid, link, nick in con.execute("SELECT userId, linkId, nickname FROM Profiles WHERE linkId != 0"):
+            text = _decode_text(nick)
+            if isinstance(text, str) and text.strip():
+                names[(_to_int(uid), _to_int(link))] = text.strip()
+        return (_to_int(row[0]) if row else None), names
+    finally:
+        con.close()
+
+
+def _load_chat_members(con: sqlite3.Connection) -> Dict[int, List[int]]:
+    if not _cols(con, "chatMembers"):
+        return {}
+    members: Dict[int, List[int]] = {}
+    for chat_id, user_id in con.execute("SELECT chatId, userId FROM chatMembers"):
+        members.setdefault(_to_int(chat_id), []).append(_to_int(user_id))
+    return members
+
+
 def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict[str, Any]]:
     """Load chat room metadata from current/v2 chatListInfo.sqlite."""
     rooms: Dict[int, Dict[str, Any]] = {}
@@ -221,6 +253,10 @@ def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict
         c_members = _pick(cols, "titleDisplayMembers")
         c_link = _pick(cols, "linkId")
         meta_titles = _load_meta_titles(con)
+        me, link_profiles = _load_open_identity(
+            os.path.join(os.path.dirname(chatlist_sqlite), "talkUser.sqlite")
+        )
+        members_by_chat = _load_chat_members(con)
         link_names = _load_openlink_names(
             os.path.join(os.path.dirname(chatlist_sqlite), "openLinkListInfo.sqlite")
         )
@@ -246,16 +282,30 @@ def load_rooms(chatlist_sqlite: str, contacts: Dict[int, str]) -> Dict[int, Dict
                 title = meta_titles[chat_id]
                 source = "chatMetas"
             link_id = _to_int(d.get(c_link)) if c_link else None
+            room_type = _decode_text(d.get(c_type)) if c_type else None
+            if not title and room_type == "OD":
+                # Open 1:1 chats: link names belong to an open *profile* (often mine,
+                # shared by every chat it receives), so name the room after the
+                # other person, the way KakaoTalk titles the chat window.
+                other = direct_id if direct_id else next(
+                    (u for u in members_by_chat.get(chat_id, []) if u != me), None)
+                name = link_profiles.get((other, link_id)) or contacts.get(other)
+                if name:
+                    title, source = name, "openDirectMember"
             if not title and link_id in link_names:
                 title = link_names[link_id]
                 source = "openLinkName"
+                if room_type == "OD":
+                    # the other person is unknown; the link name alone would look
+                    # like the open-profile window and be shared by many chats
+                    title = f"{title} (상대 이름 없음)"
+                    source = "openLinkNameNoMember"
             if not title and isinstance(direct_id, int) and direct_id in contacts:
                 title = contacts[direct_id]
                 source = "directChatMemberId"
             if not title and member_names:
                 title = ", ".join(dict.fromkeys(member_names[:8]))
                 source = "titleDisplayMembers"
-            room_type = _decode_text(d.get(c_type)) if c_type else None
             if not title and room_type == "MemoChat":
                 title = "나와의 채팅"
                 source = "memoChat"
