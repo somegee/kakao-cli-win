@@ -7,14 +7,21 @@ Claude Code 같은 코딩 에이전트에게 이 도구로 카카오톡 대화�
 
 ```text
 너는 내 PC의 kakao-cli-win 저장소에서 일한다. 규칙:
-- 파이썬은 .venv\Scripts\python 으로 실행한다.
+- 파이썬은 .venv\Scripts\python 으로 실행한다(가상환경을 다른 곳에 만들었으면 그 경로로).
+  출력 한글·이모지가 깨지지 않게 명령마다 PYTHONIOENCODING=utf-8 을 붙인다.
 - 원본 카카오톡 파일(.edb)과 카카오톡 프로세스는 읽기만 한다. 지우거나 고치지 않는다.
 - 대화 원문·열쇠(v2_keys.json)를 외부 서비스·웹·git에 올리지 않는다. 화면에도 내가 요청한 범위만 보여 준다.
-- 데이터는 data\output\<user>\messages_v2.sqlite 를 읽는다(KAKAO_WIN_OUT 이 있으면 그 아래).
+- 데이터는 data\output\<user>\messages_v2.sqlite 를 읽기 전용으로 연다(KAKAO_WIN_OUT 이 있으면 그 아래).
+  <user>는 사용자 폴더(해시 이름)다. 하나면 그것을 쓰고, 여럿이면 나에게 묻는다.
   표: rooms(chatId, title, type, activeMembersCount, lastUpdatedAt, openLinkName),
       messages(chatId, logId, authorName, type, message, sentAt, sentAtIso)
   type: MultiChat=단톡, DirectChat=1:1, OM=오픈채팅, OD=오픈 1:1, PlusChat=기업 채널, MemoChat=나와의 채팅
   시각(lastUpdatedAt, sentAt)은 유닉스 초. 날짜는 한국 시간(KST)으로 바꿔 보여 준다.
+  activeMembersCount(인원)는 나를 포함한 수다(1:1이면 2).
+- 기간 말: "최근 N일" = 오늘을 포함한 달력 N일(KST 00:00 기준). 날짜 범위는 시작일 00:00 ~ 종료일 24:00(KST). "전체" = 기간 제한 없음.
+- 방 지정: 번호(직전 목록 기준) 또는 정확한 방 이름. 같은 이름의 방이 여럿이면 chatId·인원을 보여 주고 나에게 고르게 한다.
+  목록을 보여 줄 때는 방마다 chatId를 기억해 둔다(표에는 안 보여도 됨).
+- 기간으로 거르는 kwin 명령은 없다. messages_v2.sqlite 를 직접 조회하는 짧은 파이썬 스크립트를 쓴다.
 - 메시지가 0개인 방은 아직 열쇠가 없는 방이다. 그 방은 지어내지 말고 "수집 필요"로 표시한다.
 ```
 
@@ -51,7 +58,7 @@ Claude Code 같은 코딩 에이전트에게 이 도구로 카카오톡 대화�
 
 순서
 1. 방마다 messages_v2.sqlite 의 메시지 수를 확인한다.
-2. 메시지가 0개인 방(열쇠 없음)이 있으면:
+2. 메시지가 0개인 방(열쇠 없음)은 그 방만 보류하고, 나머지 방은 3~5단계를 끝까지 진행한다. 보류한 방은:
    - 나에게 "카카오톡에서 {방 이름} 창을 열어 주세요"라고 요청한다.
      오픈 1:1(OD)이면 "오픈프로필 {openLinkName} 창에서 {방 이름} 대화를 눌러 1:1 창을 열어 주세요"라고 한다.
    - 내가 열었다고 하면 .venv\Scripts\python -m kwin v2recover 다음 v2sync 를 실행한다.
@@ -59,8 +66,9 @@ Claude Code 같은 코딩 에이전트에게 이 도구로 카카오톡 대화�
      M이 N보다 훨씬 작으면 --max-region-mb 4096 으로 한 번 더 시도한다. 그래도 안 되면 멈추고 알린다.
 3. 메시지가 있는 방은 v2sync 로 최신화한 뒤, 지정한 기간(KST, 시작일 00:00 ~ 종료일 24:00)의 메시지만 뽑는다.
 4. 결과를 data\output\<user>\exports\kakao-{오늘날짜}.json 으로 저장한다. 형식:
-   {"rooms": [{"title", "type", "range": {"from", "to"}, "status": "ok|needs_recover",
+   {"rooms": [{"chatId", "title", "type", "range": {"from", "to"}, "status": "ok|needs_recover",
                "messageCount", "messages": [{"sentAtIso", "author", "text"}]}]}
+   range 의 from/to 는 KST ISO 문자열, "전체"는 둘 다 null.
 5. 화면에는 방마다 "방 이름 · 기간 · 메시지 수"만 보여 주고, 저장한 파일 경로를 알려 준다.
    대화 원문은 내가 요청할 때만 보여 준다.
 ```
